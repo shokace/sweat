@@ -113,16 +113,20 @@ def layout(spec, n):
     return template(spec["target"], spec["kind"], capacity)
 
 
-def _codesign(data, verify):
+def _codesign(data, *, signing_page_size=None):
     require(sys.platform == "darwin", "macOS signing requires access to a Mac")
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "App"
         path.write_bytes(data)
         path.chmod(0o700)
+        verify = signing_page_size is None
         flags = (
             ["--verify", "--strict"]
             if verify
-            else ["--force", "-s", "-", "--timestamp=none", "-i", "org.sweat.native"]
+            else [
+                "--force", "-s", "-", "--timestamp=none", "-i", "org.sweat.native",
+                "--pagesize", str(signing_page_size),
+            ]
         )
         result = subprocess.run(
             ["/usr/bin/codesign", *flags, str(path)],
@@ -141,17 +145,21 @@ def _codesign(data, verify):
 
 def verify_signature(binary, target):
     if target.startswith("macos-") and sys.platform == "darwin":
-        _codesign(binary, True)
+        _codesign(binary)
         return "valid-local-ad-hoc"
     return "unchecked-on-this-host" if target.startswith("macos-") else "not-applicable"
 
 
 def seal(spec, raw, sig):
     if spec["target"].startswith("macos-"):
-        signed = _codesign(raw, False)
+        # Match the existing signature allocation in the first-party images.
+        # The signing Mac's default can differ from the destination architecture.
+        page_size = 16384 if spec["target"] == "macos-arm64" else 4096
+        signed = _codesign(raw, signing_page_size=page_size)
         require(
             len(raw) == len(signed) and signed[:sig] == raw[:sig],
-            "unexpected change outside the signature",
+            f"unexpected change outside the signature (offset {sig}, "
+            f"file size {len(raw)} before signing, {len(signed)} after)",
         )
         return signed
     return raw

@@ -164,6 +164,34 @@ class Images(unittest.TestCase):
             (428, "I", 0xe0000020), (428, "I", 0x40000020),
         ])
 
+    def test_signing_uses_the_page_size_of_each_shipped_mach_o(self):
+        for target in ("macos-arm64", "macos-x86_64"):
+            p = self.examples[target]
+            images = [(p.binary, row(p, "os.signature")["offset"])]
+            for kind in ("console", "canvas"):
+                for capacity in fmt.SLOTS:
+                    data, _, _, _, sig = pair_host.template(target, kind, capacity)
+                    images.append((data, sig))
+            for data, sig in images:
+                with self.subTest(target=target, size=len(data)):
+                    # Read the primary CodeDirectory of the pinned Mach-O.
+                    slot, offset = struct.unpack_from(">II", data, sig + 12)
+                    self.assertEqual(slot, 0)
+                    directory = sig + offset
+                    self.assertEqual(data[directory:directory + 4], b"\xfa\xde\x0c\x02")
+                    page_size = 1 << data[directory + 39]
+                    with patch.object(pair_host, "_codesign", return_value=data) as sign:
+                        self.assertEqual(pair_host.seal(p.spec, data, sig), data)
+                        sign.assert_called_once_with(data, signing_page_size=page_size)
+
+    def test_signing_must_preserve_size_and_all_bytes_before_signature(self):
+        p = self.examples["macos-arm64"]
+        sig = row(p, "os.signature")["offset"]
+        for invalid in (p.binary + b"\0", p.binary[:-1], b"\0" + p.binary[1:]):
+            with patch.object(pair_host, "_codesign", return_value=invalid):
+                with self.assertRaisesRegex(ValueError, "outside the signature"):
+                    pair_host.seal(p.spec, p.binary, sig)
+
     def test_macho_commands_segments_entry_and_signature_extent(self):
         p = self.examples["macos-arm64"]
         sig = row(p, "os.signature")["offset"]
