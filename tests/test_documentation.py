@@ -72,6 +72,48 @@ class Documentation(unittest.TestCase):
                     args = ["1" if x == "N" else x for x in shlex.split(command)]
                     parser.parse_args(args)
 
+    def test_recovery_and_copy_examples(self):
+        """Follow the same copy example in both documents using inert fixture data."""
+        source = b"-" * 512 + b"Hello"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            api = pair_mcp.API(root, write=True)
+            try:
+                (root / "Original").write_bytes(source)
+                args = {"file": "Original.swt", "ops": [["recover", "Original"]]}
+                preview = api.call("execute", args)
+                self.assertTrue(preview["result"]["patch_copy"])
+                args["ops"][0].append(preview["binary_sha256"])
+                saved = api.call("execute", dict(args, commit=preview["preview"]))
+                for doc in ("MCP.md", "skills/sweat/references/pair_mcp.md"):
+                    request, = re.findall(r'`(\{"file":"Edited.swt",.*?\})`', read(doc))
+                    request = json.loads(request.replace("SOURCE_ARTIFACT", saved["artifact"]))
+                    reply = api.call("execute", request)
+                    self.assertEqual(reply["status"], "preview")
+                    self.assertFalse(reply["result"]["executed"])
+                    self.assertFalse((root / "Edited").exists())
+                api.call("execute", dict(request, commit=reply["preview"]))
+                self.assertEqual((root / "Edited").read_bytes(), source[:512] + b"World")
+                self.assertEqual((root / "Original").read_bytes(), source)
+            finally:
+                api.close()
+
+    def test_release_log_is_append_only(self):
+        import web_release
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "releases.json"
+            path.write_text('{"1.0.0":{}}')
+            data = {"version": "1.0.1", "sha256": "a" * 64}
+            note = web_release.recorded(path, data, b"installer", "Release", ["A verified change."])
+            path.write_bytes(note)
+            self.assertIsNone(web_release.recorded(path, data, b"installer"))
+            for record, payload in ((data, b"different"), (dict(data, sha256="b" * 64), b"installer"),
+                                    (dict(data, version="0.9.9"), b"installer")):
+                with self.assertRaises(SystemExit):
+                    web_release.recorded(path, record, payload, "Release", ["Change."])
+            self.assertEqual(path.read_bytes(), note)
+
     def test_count_walkthroughs(self):
         """Review and save the exact drafts. Do not launch either target."""
         wire, create, save, inspect, change, update, plan, port, revise = examples("MCP.md")

@@ -88,6 +88,24 @@ def _named(obj, names):
     }
 
 
+def _check_features(ranges, ids):
+    # Feature-only cycles do not describe a single byte. Traverse backwards from
+    # mapped nodes once, including cycles with an actual mapped destination.
+    reachable = {r["name"] for r in ranges if r["kind"] != "feature"}
+    parents = {}
+    for item in ranges:
+        if item["kind"] == "feature":
+            for key in item["links"]:
+                parents.setdefault(key, []).append(item["name"])
+    seen = list(reachable)
+    for key in seen:
+        for parent in parents.get(key, ()):
+            if parent not in reachable:
+                reachable.add(parent)
+                seen.append(parent)
+    require(reachable == ids, "feature has no path to a mapped range")
+
+
 def normalize(spec, length):
     """Check all relationships and bounds. Nothing in this document generates code."""
     number(length, MAX_CODE, "supply 1..8388608 application bytes", 1)
@@ -221,21 +239,7 @@ def normalize(spec, length):
     for row in ranges + checks:
         for label in row["links"]:
             require(label in ids, "unknown range linked from " + row["name"])
-    # Feature-only cycles do not describe a single byte. Traverse backwards from
-    # mapped nodes once, including cycles with an actual mapped destination.
-    reachable = {r["name"] for r in ranges if r["kind"] != "feature"}
-    parents = {}
-    for item in ranges:
-        if item["kind"] == "feature":
-            for key in item["links"]:
-                parents.setdefault(key, []).append(item["name"])
-    seen = list(reachable)
-    for key in seen:
-        for parent in parents.get(key, ()):
-            if parent not in reachable:
-                reachable.add(parent)
-                seen.append(parent)
-    require(reachable == ids, "feature has no path to a mapped range")
+    _check_features(ranges, ids)
     from . import pair_profile
 
     return {

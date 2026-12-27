@@ -1,4 +1,4 @@
-# Sweat MCP · SWT6
+# Sweat MCP · SWT6 and SWTR1
 
 Keep the native file and its sibling `.swt` map together. The map describes byte ranges, memory, relationships and expected behavior. It cannot recreate a missing executable.
 
@@ -38,7 +38,7 @@ With `file`, **search** reads the saved pair. Supply at most one of `query` (as 
 
 `files(query="",limit=64,start=0)` returns a sorted list of matching map names without checking companions. Advance `start` by the count returned. The maximum limit is 128 and the directory scan allows 50,000 entries.
 
-Set `file` to a map name such as `Count.swt`. Its sibling is `Count` for Linux and macOS targets, `Count.exe` for Windows or `Count.bin` for bare targets. Existing pairs must be matching, single-link regular files. A fresh destination needs both names free.
+Set `file` to a map name such as `Count.swt`. Its sibling is `Count` for Linux and macOS targets, `Count.exe` for Windows or `Count.bin` for bare targets. Existing pairs must be matching, single-link regular files. A fresh destination needs both names free. The standalone `recover` operation requires the binary to exist and the map name to be free.
 
 Names must match `[A-Za-z0-9_][A-Za-z0-9_ .-]{0,123}\.swt`. Avoid reserved device names, `..` and stems ending in a space, dot or another `.swt`. Paths and symlinks are rejected.
 
@@ -46,6 +46,32 @@ Names must match `[A-Za-z0-9_][A-Za-z0-9_ .-]{0,123}\.swt`. Avoid reserved devic
 * `pick` follows **one path** of object keys or zero-based list indices. `["items",0,"name"]` selects one name. An empty path (default) keeps the whole value.
 * `as` saves the selected value under a unique label matching `[A-Za-z_][A-Za-z_0-9]{0,47}`. The payload's `result` is the last selected value, or **only** the labeled values if any step uses `as`.
 * In later argument values, `{"$":["label",...keys]}` selects earlier data. The reference object must contain only `$`. Both paths allow up to 32 elements, including the label for `$`. References work only inside `args` and `kw` values. Always supply `expect` and native `hex` as literal, nonempty, contiguous hex byte pairs.
+
+## Recover a missing map
+
+Start with `search` and `{"query":"recover"}`. Send `{"file":"Probe.swt","ops":[["recover","Probe"]]}` to `execute`. Include the binary’s actual name, such as `Probe.exe` for Windows. Recovery previews the missing map and never launches, signs or modifies the input. Check `result.method`, `result.metadata`, `binary_sha256` and `preview`. A program can have many valid descriptions. `editable_bytes` reports whether ordinary SWT6 editing is available.
+
+For an exact backup use `{"file":"Probe.swt","ops":[{"call":"recover","args":["Probe"],"kw":{"backup":"Backup.swt"}}]}`. A bare `.bin` requires both `target` and `load_address` for an editable device map. Otherwise Sweat can record it as data. An exact bundled Probe can recover its bundled map, and a supported startup layout or whole image can recover structural ranges. Assumed target, project, feature and check information must be reviewed separately.
+
+After review, send `{"file":"Probe.swt","ops":[["recover","Probe","BINARY_SHA256"]],"commit":"PREVIEW_SHA256"}` to a write-enabled server. Substitute the literal digests from the preview. Repeat any keyword options unchanged. `recover`, `patch_copy` and `relabel` each require a single operation, no `stage` or `draft`, and the exact preview digest to save. `commit:"new"` is refused. Verify the saved pair in a new request.
+
+For [descriptive SWTR1 maps](FORMAT.md#descriptive-recovery-maps), `info`, `verify`, `spec`, `find`, `select`, `context`, `get`, `links`, `read` and `at` use file offsets. `map` can add, replace or remove human annotations with `put` and `drop`. Observations are immutable. `diff` previews map edits. Commit an annotation edit with the saved map artifact. There is no retained draft, native test, port, virtual address lookup or in-place byte edit for this map type.
+
+### Edit a binary copy
+
+Use `patch_copy(source,base,changes)` with a recovered SWTR1 pair. This works even if the only observation is the file extent. In `info`, `editable_bytes` describes direct SWT6 editing. For a nonempty SWTR1 file, `patch_copy` indicates copy editing is available, subject to the file and destination checks.
+
+For example, if you read `Hello` at byte 512 of a file you own, substitute the saved source map's `artifact` and send `{"file":"Edited.swt","ops":[["patch_copy","Original.swt","SOURCE_ARTIFACT",[{"name":"ui.title","offset":512,"expect":"48656c6c6f","hex":"576f726c64"}]]]}`. This previews `World`. Choose an unused destination. Supply 1–16 disjoint ranges in ascending file order, each with a unique annotation name, literal old bytes and the same number of replacement bytes in hex. Each range must change at least one byte. The limits are 4,096 bytes per range and 32,768 total. Empty files and privileged inputs cannot be patched.
+
+Review the destination, exact bytes, changed count, new file digest and preview digest. Repeat the request unchanged with the outer `commit` set to that preview digest on a write-enabled server. Verify the new pair and reread the changed ranges. The source pair stays intact. Sweat observes the new bytes again and labels the changed ranges. Other annotations stay with the original. A byte edit can invalidate a signature, change behavior or corrupt a file. A successful save proves neither correctness nor safety.
+
+### Copy a display label
+
+On Linux, `relabel(source,base,changes)` uses a recovered ELF and its SWTR1 artifact to make a separate copy. Supply a new `file` name. The source must be a trusted, executable Linux x86-64 or ARM64 ELF up to 8 MiB with a file-backed entry and a dedicated read-only `.rodata` section. Sweat checks the ELF metadata again. Permission bits and section names cannot guarantee the meaning of a string. Inspect all relevant uses before editing.
+
+For example, if `read` confirmed ASCII `Hello` at file offset 512, preview `{"file":"New.swt","ops":[["relabel","Old.swt","SOURCE_ARTIFACT",[{"name":"ui.title","offset":512,"expect":"48656c6c6f","hex":"576f726c64"}]]]}` to change it to `World`. Supply 1–16 uniquely named, disjoint ranges in ascending order with no more than 4,096 total bytes. Both hex strings must have identical widths and encode printable ASCII, tab, CR or LF, or their aligned UTF-16LE counterparts. A change cannot alter a terminator, instruction or executable segment.
+
+Review `result.source_sha256`, the proposed `binary_sha256`, `result.changed_bytes` and the ranges. Repeat the request with `commit` set to the reviewed preview digest. Reread the new pair and independently verify both artifacts. MCP never runs either file. A separate CLI [launch](FEATURES.md#run-only-trusted-local-code) requires authorization and both trusted digests.
 
 ## Create a six-byte console function
 

@@ -24,6 +24,10 @@ MAX_READ = 4096
 MAX_CHUNK = batch.MAX_BATCH // 2
 HEX = re.compile(r"[a-fA-F0-9]+")
 PAGES = ("ranges", "checks", "dependencies")
+OBSERVATION_OPS = {
+    "info", "verify", "spec", "read", "at", "select", "find", "get", "links",
+    "context", "map", "diff", "files", "targets", "abi", "hardware",
+}
 
 
 def clean(value, limit, *, final=False):
@@ -77,6 +81,7 @@ def page(start, limit):
 
 def cpu_offset(p, offset, address):
     if address is not None:
+        check(p.address is not None, "use a file offset with a descriptive map")
         check(offset is None, "choose either offset or address")
         if type(address) is str:
             check(
@@ -138,6 +143,9 @@ def literals(ops):
         def arg(index, key, args=args, kw=kw):
             return args[index] if len(args) > index else kw.get(key)
 
+        if name in ("recover", "relabel", "patch_copy"):
+            check(len(ops) == 1, name + " must be the only operation")
+            return True
         if name == "edit":
             changes = arg(0, "changes")
             check(
@@ -176,6 +184,7 @@ class Request(Transaction):
         self.transfer = MAX_TRANSFER
         self.work = MAX_WORK
         self.materializations = MAX_MATERIALIZATIONS
+        self.proposal = None
 
     def charge(self, n):
         self.work -= n
@@ -201,8 +210,13 @@ class Request(Transaction):
         if self.changes or self.description is not None:
             p = self.require()
             self.materialize()
-            self.charge(len(p.binary) + len(p.sidecar))
-            self.current = pair.edit(p, self.changes, self.description)
+            if isinstance(p, pair.Pair):
+                self.charge(len(p.binary) + len(p.sidecar))
+                self.current = pair.edit(p, self.changes, self.description)
+            else:
+                check(not self.changes, "cannot change bytes through a descriptive map")
+                self.charge(len(p.sidecar))
+                self.current = p.amend(self.description["ranges"])
             self.changes = []
             self.description = self.index = None
         return self.current
@@ -214,6 +228,8 @@ class Request(Transaction):
     def bind(self, name):
         def invoke(*args, **kw):
             self.guard()
+            if self.current is not None and not isinstance(self.current, pair.Pair):
+                check(name in OBSERVATION_OPS, "descriptive map allows inspection and annotations only")
             _, n = clean([args, kw], min(self.transfer, batch.MAX_BATCH))
             self.transfer -= n
             try:
@@ -257,7 +273,7 @@ class Request(Transaction):
                 "target": self.pending_spec.get("target"),
             }
         p = self.image()
-        self.charge(len(p.binary) + len(p.sidecar))
+        self.charge(len(p.sidecar) + (len(p.binary) if isinstance(p, pair.Pair) else 0))
         return p.info()
 
     @operation
@@ -399,7 +415,7 @@ class Request(Transaction):
 
     @operation
     def read(self, offset=0, size=64):
-        """Read 1..4096 native CPU bytes as hex, relative to the first CPU byte."""
+        """Read 1..4096 bytes from program start, or file start for descriptive maps."""
         p = self.image()
         bounded(offset, 0, p.length - 1, "offset")
         bounded(size, 1, MAX_READ, "size")
@@ -420,7 +436,7 @@ class Request(Transaction):
         owners = pair.context(p, offset=offset, limit=8)
         data.update(
             file_offset=p.start + offset,
-            address=p.address + offset,
+            address=None if p.address is None else p.address + offset,
             owners=[summary(r) for r in owners["ranges"]],
             total=owners["total"],
         )
@@ -463,6 +479,52 @@ class Request(Transaction):
         self.current = pair.variant(p)
         self.index = None
         return self.info()
+
+    @operation
+    def recover(self, binary, binary_sha256=None, *, target=None, load_address=None,
+                backup=None):
+        """Rebuild a missing sibling .swt without launching or changing the binary. Use alone. Search recovery."""
+        from . import pair_recover
+
+        check(self.file and not self.staging and not self.token, "recover needs file and no draft")
+        check(not self.commit or (self.commit != "new" and type(binary_sha256) is str),
+              "save recovery with the preview digest and literal binary_sha256")
+        self.proposal = pair_recover.in_workspace(
+            self, binary, binary_sha256, target, load_address, backup
+        )
+        self.expected = binary_sha256
+        return self.proposal.report()
+
+    @operation
+    def patch_copy(self, source, base, changes):
+        """Make a fresh equal-width edit of a recovered SWTR1 file. Use alone. Search recovery."""
+        from . import recover_edit
+
+        check(self.file and not self.staging and not self.token, "patch_copy needs file and no draft")
+        check(self.commit != "new", "save the new pair with the preview digest")
+        self.proposal = recover_edit.preview(self, source, base, changes)
+        self.expected = base
+        return self.proposal.report()
+
+    @operation
+    def relabel(self, source, base, changes):
+        """Copy a recovered Linux ELF to a fresh file with equal-width .rodata text changes. Use alone. Search recovery."""
+        from . import recover_labels
+
+        check(self.file and not self.staging and not self.token, "relabel needs file and no draft")
+        check(self.commit != "new", "save a label copy with the preview digest")
+        self.proposal = recover_labels.preview(self, source, base, changes)
+        self.expected = base
+        return self.proposal.report()
+
+    def complete_proposal(self, result):
+        self.guard()
+        p = self.proposal
+        response = dict(result=result, binary_sha256=p.binary_sha256)
+        if not self.commit:
+            return dict(response, status="preview", artifact="new", preview=p.artifact)
+        p.save(self.expected, self.commit)
+        return dict(response, status="saved", artifact=p.artifact)
 
     @operation
     def example(self, target="local"):
@@ -616,6 +678,8 @@ class Request(Transaction):
         put = [] if put is None else put
         drop = [] if drop is None else drop
         fields = {} if fields is None else fields
+        check(isinstance(p, pair.Pair) or fields == {},
+              "descriptive maps accept only put and drop for annotations")
         check(type(put) is list and type(drop) is list, "use range and name arrays")
         check(
             type(fields) is dict
@@ -647,7 +711,9 @@ class Request(Transaction):
     def verify(self):
         """Validate the sibling bytes and map. Checks are descriptions, never run."""
         p = self.image()
-        self.charge(len(p.binary) + len(p.sidecar))
+        self.charge(len(p.sidecar) + (len(p.binary) if isinstance(p, pair.Pair) else 0))
+        if not isinstance(p, pair.Pair):
+            return p.verify()
         verified = pair.verify(p)
         return {
             "artifact": verified["artifact"],
@@ -662,6 +728,10 @@ class Request(Transaction):
         page(start, limit)
         p = self.image()
         before = self.original
+        if not isinstance(p, pair.Pair):
+            self.charge(len(p.sidecar))
+            return dict(changes=[], total=0, next=None, changed_bytes=0,
+                        fields=["ranges"] if before.sidecar != p.sidecar else [])
         self.charge(max(p.length, before.length if before else 0) + len(p.sidecar))
         fields = [
             k
@@ -711,6 +781,19 @@ class Request(Transaction):
 
 
 GUIDES = {
+    "recovery": (
+        'execute({"file":"Probe.swt","ops":[["recover","Probe"]]})',
+        "Review the surviving file, method and preview. With --write repeat recover alone "
+        "with the binary_sha256 as second argument and commit set to the preview hash. "
+        "No stage or draft. An exact backup can restore old labels. Otherwise the map may "
+        "contain only a digest and file extent. Never infer trust from recovery. "
+        "Use patch_copy(source,base,changes) on SWTR1 files with a fresh destination. "
+        "Supply the source map name and artifact. Use 1..16 changes with unique name, file "
+        "offset, literal expect and hex. Equal widths, ascending disjoint ranges, up to "
+        "4096 bytes each and 32768 total. Linux relabel uses the same fields, only for "
+        "fixed-width text in eligible ELF .rodata, 4096 total. "
+        "Repeat alone with commit set to the preview digest to save.",
+    ),
     "batch": (
         'execute({"file":"A.swt","ops":[["info"],["find","speed"]]})',
         (
@@ -871,7 +954,7 @@ def tools(write):
     )
     if write:
         fields["commit"] = {"type": "string", "pattern": "^(new|[0-9a-f]{64})$"}
-        text += " Save with commit=new or original artifact SHA-256."
+        text += " Save with commit=new or original artifact SHA-256. Recover, patch_copy and relabel require the preview SHA-256."
     return [discover, tool("execute", text, fields, ["ops"], not write)]
 
 
@@ -934,7 +1017,7 @@ class API(Workspace):
         kw = {"start": args.get("start", 0), "limit": args.get("limit", 12)}
         method = "context"
         if "offset" in args:
-            kw["offset"] = bounded(args["offset"], 0, pair.MAX_CODE - 1, "offset")
+            kw["offset"] = bounded(args["offset"], 0, (1 << 63) - 1, "offset")
         elif "address" in args:
             check(args["address"] is not None, "supply an address")
             kw["address"] = args["address"]
@@ -954,10 +1037,13 @@ class API(Workspace):
         request = Request(self, args)
         if ops == [["discard"]]:
             return request.discard()
-        literals(ops)
-        request.open()
+        standalone = literals(ops)
+        if not standalone:
+            request.open()
         result = batch.run(request, ops, OPS)
         response = clean(result, MAX_RESULT, final=True)[0]
+        if standalone:
+            return request.complete_proposal(response)
         request.flush()
         return request.complete(response)
 

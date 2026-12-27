@@ -21,7 +21,7 @@ def uint(s):
 def parser():
     cli = argparse.ArgumentParser(
         prog="sweat",
-        description="Inspect and edit native applications paired with SWT6 maps",
+        description="Recover .swt maps, edit binary copies and work with native SWT6 pairs",
         allow_abbrev=False,
     )
     cli.add_argument(
@@ -41,6 +41,18 @@ def parser():
     ):
         command(name, helptext)
     command("abi", "show native register and OS contracts").add_argument("target")
+    q = command("recover", "preview or save a missing .swt from a surviving file")
+    q.add_argument("binary", type=Path, help="existing program file, left unchanged")
+    q.add_argument("--expect", metavar="SHA256", help="reviewed binary SHA-256, required to save")
+    q.add_argument("--save", metavar="SHA256", help="save only the map with this preview digest")
+    q.add_argument("--from-map", type=Path, help="restore a matching .swt backup verbatim")
+    q.add_argument("--target", choices=fmt.DEVICES, help="explicit device target for a bare .bin")
+    q.add_argument("--load-address", type=uint, help="known bare image address, decimal or 0x hex")
+    q = command("launch", "run a trusted native Linux ELF with a reviewed SWTR1 map")
+    q.add_argument("binary", type=Path, help="local executable to run with your permissions")
+    q.add_argument("--trust", required=True, metavar="SHA256", help="reviewed map artifact")
+    q.add_argument("--expect", required=True, metavar="SHA256", help="reviewed binary SHA-256")
+    q.add_argument("--arg", action="append", default=[], help="literal program argument, repeat --arg=VALUE")
     q = command("variant", "copy a reviewed same-target pair for independent edits")
     q.add_argument("original", type=Path)
     q.add_argument("file", type=Path)
@@ -148,6 +160,9 @@ def parser():
             )
         if name == "read":
             q.add_argument("--size", type=uint, default=64)
+            display = q.add_mutually_exclusive_group()
+            display.add_argument("--strings", action="store_true", help="show printable labels within this window")
+            display.add_argument("--text", action="store_true", help="decode a complete UTF-8 window")
         if name == "patch":
             q.add_argument("--base", required=True, help="reviewed pair artifact")
             q.add_argument("--expect", help="exact old bytes in hex")
@@ -233,6 +248,7 @@ def _offset(p, a):
     if a.file_offset is not None:
         return a.file_offset - p.start
     if a.address is not None:
+        require(p.address is not None, "use a file offset with a descriptive map")
         return a.address - p.address
     return a.offset
 
@@ -316,6 +332,14 @@ def _tune(a):
 
 def execute(a):
     cmd = a.cmd
+    if cmd == "recover":
+        from . import pair_recover
+
+        return pair_recover.execute(a)
+    if cmd == "launch":
+        from . import pair_launch
+
+        return pair_launch.launch(a.binary, a.trust, a.expect, a.arg)
     if cmd == "variant":
         return _variant(a)
     if cmd == "tune":
@@ -371,7 +395,16 @@ def execute(a):
     if cmd in ("create", "port", "revise"):
         return _make(a)
     if cmd == "inspect" and a.map_only:
+        from . import recover_record
+
         raw = pair_io.read(a.file, pair.MAX_MAP)
+        if raw.startswith(recover_record.MAGIC):
+            values = recover_record.decode(raw)
+            spec = recover_record.spec(values)
+            return dict(verified=False, format="SWTR1", binary_required=True,
+                        expected_sha256=values["sha256"], artifact=fmt.sha(raw),
+                        spec=spec if a.spec else dict(kind="observed",
+                            file_format=values["format"], ranges=len(spec["ranges"])))
         spec, _, start, length, address, digest = fmt.decode(raw)
         return {
             "verified": False,
@@ -391,12 +424,12 @@ def execute(a):
                 "checks": len(spec["checks"]),
             },
         }
-    p = pair.load(a.file)
+    p = pair_io.load(a.file, observations=cmd in ("inspect", "verify", "context", "read"))
     if cmd == "inspect":
         return p.spec if a.spec else p.info()
     if cmd == "verify":
         require(a.expect is None or a.expect == p.artifact, "unexpected pair artifact")
-        return pair.verify(p)
+        return pair.verify(p) if isinstance(p, pair.Pair) else p.verify()
     if cmd == "context":
         return pair.context(
             p,
@@ -419,10 +452,22 @@ def execute(a):
         offset = _offset(p, a) or 0
         require(0 <= offset < p.length and 1 <= a.size <= 4096, "invalid read window")
         data = p.code[offset : offset + a.size]
+        if a.text:
+            return dict(artifact=p.artifact, offset=offset, file_offset=p.start + offset,
+                        text=data.decode("utf-8"))
+        if a.strings:
+            import re
+
+            labels = []
+            for pattern, encoding in ((rb"[ -~]{4,}", "ascii"), (rb"(?:[ -~]\0){4,}", "utf-16LE")):
+                for match in re.finditer(pattern, data):
+                    labels.append(dict(offset=offset + match.start(), encoding=encoding,
+                                       text=match[0].decode(encoding)))
+            return dict(artifact=p.artifact, strings=sorted(labels, key=lambda row: row["offset"]))
         return {
             "offset": offset,
             "file_offset": p.start + offset,
-            "address": p.address + offset,
+            "address": None if p.address is None else p.address + offset,
             "hex": data.hex(),
             "size": len(data),
             "artifact": p.artifact,
@@ -462,7 +507,7 @@ def execute(a):
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "init":
         print(
-            "Sweat 0.8 uses separate maps. Install from https://sweat-lang.org/install/ to switch formats. Keep 0.7.1 for earlier projects.",
+            f"Sweat {VERSION} uses separate maps. Install from https://sweat-lang.org/install/ to switch formats. Keep 0.7.1 for earlier projects.",
             file=sys.stderr,
         )
         return 1

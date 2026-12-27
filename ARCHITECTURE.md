@@ -4,6 +4,16 @@ The **native file** holds the instructions and data for one target. A desktop ex
 
 The Python editor writes literal machine bytes supplied by an author or AI client. It never derives instructions from map records. Sweat has no application compiler, assembler, build-time linker, intermediate program or runtime interpreter.
 
+## Starting with a surviving file
+
+[Recovery](sweatkit/pair_recover.py) hashes a regular file without executing, signing or modifying it. It can restore an exact matching backup, copy an exact bundled Probe description, validate a supported layout or produce an [SWTR1 record](sweatkit/recover_record.py). A fresh structural SWT6 map gets a deterministic project ID. It makes no claim to recover the original project identity. SWTR1 keeps file observations separate from author annotations.
+
+Map-only publication locks the destination, rechecks the file identity and binary digest, installs the reviewed map without replacing an existing name, then checks the source again. A failed save rolls back only files this transaction owns. File offsets in descriptive maps have no implied target ABI or virtual address.
+
+[Copy editing](sweatkit/recover_edit.py) binds the source SWTR1 map, file and literal expectations to a preview. The editor overlays equal-length replacements as it reads, hashes the complete result and observes its structure again. An approved save streams the same changes into a fresh pair and verifies both the source and destination. Only the new annotations accompany the new observations. Neither the original binary nor its map is opened for writing.
+
+On Linux, [label copies](sweatkit/recover_labels.py) independently check the ELF and only change equal-width text in a non-executable, read-only data section in a new pair. The [launch command](sweatkit/pair_launch.py) checks the requested native ELF, both SHA-256 values, the entry mapping and permissions. It replaces the CLI process using the open file descriptor. It cannot certify the file, its interpreter or any dependency. The MCP has no launch operation.
+
 ## How the files match
 
 For `Probe.swt`, the [pair reader](sweatkit/pair_io.py) expects a sibling named `Probe` (Linux or macOS), `Probe.exe` (Windows) or `Probe.bin` (bare). Rename both files together.

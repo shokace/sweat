@@ -1,4 +1,4 @@
 interface:
   display_name: "Sweat"
-  short_description: "Create and port native apps with paired binary maps"
-  default_prompt: "Use $sweat to inspect this executable and its .swt map, adapt a copy to my machine and verify the result."
+  short_description: "Recover maps and edit binary copies without source code"
+  default_prompt: "Use $sweat to inspect this binary, preview a .swt map if missing, then show me a proposed edit to a separate copy."

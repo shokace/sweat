@@ -1,0 +1,147 @@
+name: Publish verified Sweat downloads
+
+"on":
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sweat-publish
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.repository == 'shokace/sweat' && github.ref_type == 'tag'
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      archive: ${{ steps.package.outputs.archive }}
+      installer: ${{ steps.package.outputs.installer }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a published tag on main and six passing native jobs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          test "$(gh release view "$GITHUB_REF_NAME" --json tagName,isDraft --jq 'select(.isDraft == false) | .tagName')" = "$GITHUB_REF_NAME"
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?event=push&head_sha=$GITHUB_SHA&status=success&per_page=50" --jq '.workflow_runs[].id')"
+          checked=false
+          for run in $runs; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" | jq -e '
+              [.jobs[] | select(.conclusion == "success") | .name] | sort ==
+              ["linux-arm64","linux-x86_64","macos-arm64","macos-x86_64","windows-arm64","windows-x86_64"]' >/dev/null; then
+              checked=true
+              echo "Validated native run $run at $GITHUB_SHA"
+              break
+            fi
+          done
+          if [[ "$checked" != true ]]; then
+            echo "::error::A passing six-target push run is required. Retry on this tag once it passes."
+            exit 1
+          fi
+      - name: Reproduce the exact recorded package
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B web_release.py --output build/public --record
+          git diff --exit-code -- releases.json
+          test "v$(jq -r .version build/public/downloads/latest.json)" = "$GITHUB_REF_NAME"
+          echo "archive=$(jq -r .sha256 build/public/downloads/latest.json)" >> "$GITHUB_OUTPUT"
+          echo "installer=$(sha256sum build/public/install.py | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          test "$(jq -r 'keys | sort_by(split(".") | map(tonumber)) | last' releases.json)" = "${GITHUB_REF_NAME#v}"
+      - name: Attach immutable files without overwriting an existing asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source_dir=build/public/downloads
+          archive="$(jq -r .archive "$source_dir/latest.json")"
+          mkdir -p "$RUNNER_TEMP/verified"
+          for asset in "install-${GITHUB_REF_NAME#v}.py" "$archive"; do
+            assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"
+            if ! grep -Fxq "$asset" <<< "$assets"; then
+              gh release upload "$GITHUB_REF_NAME" "$source_dir/$asset"
+            fi
+            gh release download "$GITHUB_REF_NAME" --pattern "$asset" --dir "$RUNNER_TEMP/verified"
+            cmp "$source_dir/$asset" "$RUNNER_TEMP/verified/$asset"
+          done
+
+  publish:
+    needs: package
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Request a fresh website build
+        env:
+          RELEASE_HOOK: ${{ secrets.SWEAT_SITE_RELEASE_HOOK }}
+        run: |
+          python3 -IB - <<'PY'
+          import os, re, urllib.request
+          url = os.environ['RELEASE_HOOK']
+          if not re.fullmatch(r'https://api\.cloudflare\.com/client/v4/workers/builds/deploy_hooks/[0-9a-fA-F-]{32,36}', url):
+              raise SystemExit("The release hook is unavailable")
+          class Direct(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+          try:
+              with urllib.request.build_opener(Direct).open(url, data=b'', timeout=30) as reply:
+                  if reply.status not in (200, 201, 202, 204):
+                      raise ValueError()
+          except Exception:
+              raise SystemExit("The website build request failed") from None
+          print("Website build requested.")
+          PY
+      - name: Verify public downloads and page versions
+        env:
+          ARCHIVE: ${{ needs.package.outputs.archive }}
+          INSTALLER: ${{ needs.package.outputs.installer }}
+        run: |
+          python3 -IB - <<'PY'
+          import hashlib, json, os, time, urllib.request
+          version = os.environ['GITHUB_REF_NAME'][1:]
+          def fetch(path):
+              url = 'https://sweat-lang.org/' + path
+              with urllib.request.urlopen(url, timeout=15) as reply:
+                  if reply.geturl() != url or reply.status != 200:
+                      raise ValueError(path)
+                  return reply.read(25 * 1024 * 1024)
+          for attempt in range(40):
+              try:
+                  doc = json.loads(fetch('downloads/latest.json'))
+                  if doc['version'] == version and doc['sha256'] == os.environ['ARCHIVE']:
+                      digest = doc['sha256']
+                      if doc['archive'] != 'sweat-' + digest[:16] + '.zip':
+                          raise ValueError()
+                      kit = fetch('downloads/' + doc['archive'])
+                      if len(kit) != doc['size'] or hashlib.sha256(kit).hexdigest() != digest:
+                          raise ValueError()
+                      installer = fetch('install.py')
+                      if (hashlib.sha256(installer).hexdigest() != os.environ['INSTALLER'] or
+                              installer != fetch('downloads/install-' + version + '.py')):
+                          raise ValueError()
+                      if all(version.encode() in fetch(p) for p in ('', 'install/', 'features/', 'updates/', 'llms.txt', 'summit/')):
+                          print('Verified the website and public downloads for', version)
+                          break
+              except (OSError, KeyError, ValueError):
+                  pass
+              time.sleep(10)
+          else:
+              raise SystemExit('Public version verification failed. Inspect the website build before retrying.')
+          PY

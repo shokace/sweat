@@ -470,7 +470,7 @@ def context(p, name=None, *, offset=None, search=None, start=0, limit=12, depth=
         if row["kind"] not in ("feature", "memory"):
             i = row["offset"]
             row["file_offset"] = p.start + i
-            row["address"] = p.address + i
+            row["address"] = None if p.address is None else p.address + i
             row["hex"] = p.binary[
                 p.start + i : p.start + i + min(row["size"], 64)
             ].hex()
@@ -481,7 +481,8 @@ def context(p, name=None, *, offset=None, search=None, start=0, limit=12, depth=
         "project": p.spec["project"],
         "target": p.spec["target"],
         "code_file_offset": p.start,
-        "offset_scope": "program start. Memory ranges use buffer start. Addresses exclude ASLR.",
+        "offset_scope": "file" if p.address is None else
+            "program start. Memory ranges use buffer start. Addresses exclude ASLR.",
         "total": len(items),
         "next": start + limit if start + limit < len(items) else None,
         "ranges": result,
