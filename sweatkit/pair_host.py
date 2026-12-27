@@ -119,27 +119,26 @@ def _codesign(data, *, signing_page_size=None):
         path = Path(d) / "App"
         path.write_bytes(data)
         path.chmod(0o700)
-        verify = signing_page_size is None
-        flags = (
-            ["--verify", "--strict"]
-            if verify
-            else [
-                "--force", "-s", "-", "--timestamp=none", "-i", "org.sweat.native",
-                "--pagesize", str(signing_page_size),
-            ]
-        )
-        result = subprocess.run(
-            ["/usr/bin/codesign", *flags, str(path)],
-            capture_output=True,
-            timeout=30,
-            check=False,
-        )
-        require(
-            not result.returncode,
-            "macOS signature check failed"
-            if verify
-            else "macOS could not sign the local image",
-        )
+
+        def run(flags, message):
+            result = subprocess.run(
+                ["/usr/bin/codesign", *flags, str(path)],
+                capture_output=True,
+                timeout=30,
+                check=False,
+            )
+            require(not result.returncode, message)
+
+        if signing_page_size is not None:
+            run(
+                [
+                    "--force", "-s", "-", "--timestamp=none", "-i", "org.sweat.native",
+                    "--pagesize", str(signing_page_size),
+                ],
+                "macOS could not sign the local image",
+            )
+        # A successful signing invocation alone does not verify the result.
+        run(["--verify", "--strict"], "macOS signature check failed")
         return path.read_bytes()
 
 

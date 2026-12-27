@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from sweatkit import pair, pair_checks, pair_host, pair_image, pair_live
 from sweatkit import pair_format as fmt
@@ -191,6 +191,25 @@ class Images(unittest.TestCase):
             with patch.object(pair_host, "_codesign", return_value=invalid):
                 with self.assertRaisesRegex(ValueError, "outside the signature"):
                     pair_host.seal(p.spec, p.binary, sig)
+
+    def test_codesign_strictly_verifies_output_before_returning_it(self):
+        p = self.examples["macos-arm64"]
+        with patch.object(pair_host, "sys", platform="darwin"), patch.object(
+            pair_host.subprocess, "run"
+        ) as run:
+            run.side_effect = [Mock(returncode=0), Mock(returncode=1)]
+            with self.assertRaisesRegex(ValueError, "signature check failed"):
+                pair_host._codesign(p.binary, signing_page_size=16384)
+            sign, verify = [call.args[0] for call in run.call_args_list]
+            self.assertEqual(sign[-3:-1], ["--pagesize", "16384"])
+            self.assertEqual(verify, ["/usr/bin/codesign", "--verify", "--strict", sign[-1]])
+            self.assertFalse(Path(sign[-1]).exists())
+
+            run.reset_mock()
+            run.side_effect = [Mock(returncode=0)]
+            self.assertEqual(pair_host._codesign(p.binary), p.binary)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][:-1], verify[:-1])
 
     def test_macho_commands_segments_entry_and_signature_extent(self):
         p = self.examples["macos-arm64"]
