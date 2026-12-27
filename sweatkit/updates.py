@@ -1,0 +1,475 @@
+"""Install the public Sweat kit or explicitly check, apply or roll back an update.
+
+The release builder inserts a single pinned manifest to make install.py. Keep
+this module standalone so a first installation only needs CPython and curl.
+"""
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import re
+import shlex
+import shutil
+import stat
+import subprocess as sp
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+BOOT = None
+BASE = "https://sweat-lang.org/downloads/"
+SCHEMA = "sweat.release.v1"
+MAX_BYTES = 64 << 20
+MARKER = "Sweat managed launcher"
+WINDOWS = os.name == "nt"
+ABI = f"cp{sys.version_info.major}{sys.version_info.minor}"
+ENTRY = b"""# Sweat managed launcher, v1. The installer atomically switches current.json.
+import json, re, runpy, sys
+from pathlib import Path
+root = Path(__file__).resolve().parent
+active = json.loads((root / "current.json").read_bytes())["current"]
+name = active["folder"]
+if not re.fullmatch(r"kit-[a-zA-Z0-9_-]+", name):
+    raise SystemExit("Invalid Sweat install location")
+if active["abi"] != "cp%d%d" % sys.version_info[:2]:
+    raise SystemExit("Python has changed. Run the current Sweat installer again.")
+kit = root / name
+sys.path.insert(0, str(kit))
+runpy.run_path(str(kit / "sweat.pyc"), run_name="__main__")
+"""
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def version(value):
+    require(
+        isinstance(value, str)
+        and re.fullmatch(r"(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}", value),
+        "Invalid release version",
+    )
+    return tuple(map(int, value.split(".")))
+
+
+def manifest(value):
+    require(
+        type(value) is dict
+        and set(value) == {"schema", "version", "size", "sha256", "archive"}
+        and value["schema"] == SCHEMA,
+        "Unrecognized release format. Review the current installation guide.",
+    )
+    version(value["version"])
+    digest = value["sha256"]
+    require(
+        isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest),
+        "Invalid release digest",
+    )
+    require(value["archive"] == "sweat-" + digest[:16] + ".zip", "Invalid archive name")
+    require(
+        type(value["size"]) is int and 0 < value["size"] <= MAX_BYTES,
+        "Invalid release size",
+    )
+    return value
+
+
+def fetch(name, limit):
+    # No redirects or user curl settings. Both paths are local constants or
+    # derived from a checked digest, never arbitrary URLs supplied by a project.
+    require(
+        name == "latest.json" or re.fullmatch(r"sweat-[a-f0-9]{16}\.zip", name),
+        "Invalid download",
+    )
+    cmd = [
+        str(Path(os.environ["SystemRoot"]) / "System32" / "curl.exe") if WINDOWS else "curl",
+        "-q",
+        "--proto",
+        "=https",
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--connect-timeout",
+        "12",
+        "--max-time",
+        "90",
+        "--max-filesize",
+        str(limit),
+        "--write-out",
+        "%{response_code}",
+        BASE + name,
+    ]
+    reply = sp.check_output(cmd, timeout=100)
+    require(reply[-3:] == b"200" and len(reply) <= limit + 3, "Incomplete download")
+    return reply[:-3]
+
+
+def latest():
+    return manifest(json.loads(fetch("latest.json", 4096)))
+
+
+def atomic(path, data, mode=0o600):
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError("Unexpected install path " + str(path))
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+            tmp.write(data)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.chmod(tmp.name, mode)
+        os.replace(tmp.name, path)
+    finally:
+        if tmp is not None:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def launcher(prefix):
+    return prefix / "bin" / ("sweat.cmd" if WINDOWS else "sweat")
+
+
+def launch_text(root):
+    command = [sys.executable, "-I", str(root / "launch.py")]
+    if WINDOWS:
+        args = ('"' + command[0] + '" -I "' + command[2] + '"').replace("%", "%%")
+        return (
+            "@echo off\r\nrem "
+            + MARKER
+            + "\r\nsetlocal DisableDelayedExpansion\r\n"
+            + args
+            + " %*\r\n"
+        ).encode("mbcs")
+    return ("#!/bin/sh\n# " + MARKER + "\nexec " + shlex.join(command) + ' "$@"\n').encode()
+
+
+def read(path):
+    require(
+        not path.is_symlink() and (not path.exists() or path.is_file()),
+        "Unsafe path " + str(path),
+    )
+    return path.read_bytes() if path.exists() else None
+
+
+def state(root):
+    data = read(root / "current.json")
+    if data is None:
+        return None
+    pair = json.loads(data)
+    require(
+        type(pair) is dict and set(pair) == {"current", "previous"},
+        "Invalid install state",
+    )
+    for item in (pair["current"], pair["previous"]):
+        if item is None and pair["current"] is not None:
+            continue
+        require(
+            type(item) is dict
+            and set(item) == {"folder", "abi", "release", "tree"}
+            and isinstance(item["folder"], str)
+            and re.fullmatch(r"kit-[a-zA-Z0-9_-]{1,48}", item["folder"])
+            and isinstance(item["abi"], str)
+            and re.fullmatch(r"cp3[0-9]{1,2}", item["abi"])
+            and isinstance(item["tree"], str)
+            and re.fullmatch("[0-9a-f]{64}", item["tree"]),
+            "Invalid installation receipt",
+        )
+        manifest(item["release"])
+    return pair
+
+
+def inventory(folder):
+    digest = hashlib.sha256()
+    require(folder.is_dir() and not folder.is_symlink(), "Missing installation")
+    for path in sorted(folder.rglob("*")):
+        require(not path.is_symlink(), "Unexpected link in installation")
+        if not path.is_dir():
+            require(path.is_file(), "Unexpected file in installation")
+            digest.update(path.relative_to(folder).as_posix().encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def check_download(data, release):
+    require(
+        len(data) == release["size"] and hashlib.sha256(data).hexdigest() == release["sha256"],
+        "The download failed its integrity check. Nothing installed.",
+    )
+
+
+def unpack(data, folder):
+    total = 0
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            require(len(archive.infolist()) <= 1024, "Unexpected number of archive entries")
+            for item in archive.infolist():
+                name = item.filename
+                if name.startswith(ABI + "/"):
+                    name = name[len(ABI) + 1 :]
+                elif not name.startswith(("packs/", "skills/")) and name not in (
+                    "LICENSE",
+                    "NOTICE",
+                ):
+                    continue
+                require(
+                    all(re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", s) for s in name.split("/"))
+                    and not stat.S_ISLNK(item.external_attr >> 16),
+                    "Invalid bundle path",
+                )
+                total += item.file_size
+                require(total <= 128 << 20, "Oversized bundle")
+                target = folder / name
+                require(folder in target.resolve().parents, "Invalid bundle path")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("xb") as out:
+                    out.write(archive.read(item))
+    except zipfile.BadZipFile as err:
+        raise ValueError("Invalid archive") from err
+    for name in ("sweat.pyc", "LICENSE", "NOTICE", "skills/sweat/SKILL.md"):
+        require((folder / name).is_file(), "Missing " + name)
+
+
+def test(folder, expected):
+    cmd = [sys.executable, "-E", "-s", str(folder / "sweat.pyc")]
+    with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
+        env = dict(os.environ, SWEAT_HISTORY="off", SWEAT_HISTORY_DIR=tmp, SWEAT_CACHE=tmp)
+
+        def run(*args, data=None):
+            return sp.check_output(args, cwd=tmp, input=data, timeout=30, env=env)
+
+        require(
+            run(*cmd, "--version").split()[:2] == [b"sweat", expected.encode()],
+            "Wrong kit version",
+        )
+        run(*cmd, "targets")
+        suffix = ".swt.exe" if WINDOWS else ".swt"
+        graph, sensor = (str(Path(tmp) / (s + suffix)) for s in ("test", "sensor"))
+        run(*cmd, "init", graph)
+        require(run(graph, "42").strip() == b"42", "Native graph test failed")
+        run(*cmd, "new", sensor, "--template", "sensor")
+        require(
+            run(sensor, "--stdin", data=b"\x01\x2c").strip() == b"600",
+            "Native module test failed",
+        )
+        run(*cmd, "verify", sensor)
+
+
+def describe(root, current, action):
+    return {
+        "status": action,
+        "version": current["release"]["version"],
+        "sha256": current["release"]["sha256"],
+        "launcher": str(launcher(root.parent.parent)),
+        "skill": str(root / current["folder"] / "skills/sweat/SKILL.md"),
+        "restart": "Restart your MCP connection. Refresh any separately copied agent skill.",
+    }
+
+
+def switch(root, expected, current, previous):
+    require(
+        state(root) == expected,
+        "Another update finished. Check the installed version again.",
+    )
+    payload = (
+        json.dumps({"current": current, "previous": previous}, sort_keys=True).encode() + b"\n"
+    )
+    atomic(root / "current.json", payload)
+
+
+def install(prefix, release, archive=None, expected=None):
+    release = manifest(release)
+    root = prefix / "share" / "sweat"
+    exe = launcher(prefix)
+    entry = root / "launch.py"
+    prior = read(exe)
+    require(
+        prior is None
+        or prior.splitlines()[:2]
+        in (
+            [b"#!/bin/sh", b"# " + MARKER.encode()],
+            [b"@echo off", b"rem " + MARKER.encode()],
+        ),
+        "A different command already exists at " + str(exe) + ". Choose another --prefix.",
+    )
+    require(
+        root.resolve() == root and exe.parent.resolve() == exe.parent,
+        "Use a direct installation path",
+    )
+    require(read(entry) in (None, ENTRY), "Unmanaged Sweat entry point")
+    before = state(root)
+    require(expected is None or expected == before, "Installation changed. Check again.")
+    old = before["current"] if before else None
+    if old:
+        require(
+            version(release["version"]) >= version(old["release"]["version"]),
+            "Use update --rollback to downgrade",
+        )
+        if old["release"]["version"] == release["version"]:
+            require(
+                old["release"] == release,
+                "Release contents changed without a new version",
+            )
+    if archive:
+        require(
+            archive.is_file() and archive.stat().st_size == release["size"],
+            "Archive failed its integrity check",
+        )
+    data = archive.read_bytes() if archive else fetch(release["archive"], release["size"])
+    check_download(data, release)
+    if (
+        old
+        and old["release"] == release
+        and old["abi"] == ABI
+        and prior == launch_text(root)
+        and read(entry) == ENTRY
+        and (root / old["folder"]).is_dir()
+        and inventory(root / old["folder"]) == old["tree"]
+    ):
+        test(root / old["folder"], release["version"])
+        return describe(root, old, "current")
+    root.mkdir(parents=True, exist_ok=True)
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="kit-", dir=root))
+    try:
+        unpack(data, folder)
+        test(folder, release["version"])
+        current = {"folder": folder.name, "release": release, "abi": ABI, "tree": inventory(folder)}
+        lock = root / ".switch"
+        lock.mkdir()
+        try:
+            require(
+                read(exe) == prior and state(root) == before,
+                "Installation changed. Check again.",
+            )
+            if read(entry) is None:
+                atomic(entry, ENTRY)
+            if old and old["abi"] != ABI:
+                old = None
+            switch(root, before, current, old)
+            try:
+                if prior != launch_text(root):
+                    atomic(exe, launch_text(root), 0o755)
+            except BaseException:
+                if before:
+                    atomic(root / "current.json", json.dumps(before).encode())
+                else:
+                    (root / "current.json").unlink()
+                raise
+        finally:
+            lock.rmdir()
+    except BaseException:
+        if (
+            not (root / "current.json").exists()
+            or folder.name.encode() not in (root / "current.json").read_bytes()
+        ):
+            shutil.rmtree(folder, ignore_errors=True)
+        raise
+    return describe(root, current, "updated" if old else "installed")
+
+
+def stable_entry(path):
+    entry = Path(path)
+    if entry.name == "sweat.pyc" and entry.parent.name.startswith("kit-"):
+        boot = entry.parent.parent / "launch.py"
+        if read(boot) == ENTRY:
+            return str(boot)
+    return path
+
+
+def update(home, installed, check=False, rollback=False, expect=None):
+    managed = (home / "sweat.pyc").is_file() and home.name.startswith("kit-")
+    if not managed:
+        require(
+            check,
+            "Source installations are maintained from their checkout. See https://sweat-lang.org/install/",
+        )
+    root = home.parent
+    before = state(root) if managed else None
+    if managed:
+        require(
+            before
+            and before["current"]["folder"] == home.name
+            and read(root / "launch.py") == ENTRY
+            and read(launcher(root.parent.parent)) == launch_text(root),
+            "Run the command from the active managed installation",
+        )
+        active = before["current"]
+        require(
+            active["abi"] == ABI and active["release"]["version"] == installed,
+            "Inconsistent installation",
+        )
+    if rollback:
+        old = before["previous"]
+        require(old and old["abi"] == ABI, "No earlier compatible installation")
+        folder = root / old["folder"]
+        require(
+            inventory(folder) == old["tree"],
+            "Earlier installation changed. Rollback stopped.",
+        )
+        test(folder, old["release"]["version"])
+        lock = root / ".switch"
+        lock.mkdir()
+        try:
+            switch(root, before, old, active)
+        finally:
+            lock.rmdir()
+        return describe(root, old, "rolled-back")
+    release = latest()
+    available = version(release["version"]) > version(installed)
+    require(
+        expect is None or release["sha256"] == expect,
+        "The release changed. Check again.",
+    )
+    if managed and release["version"] == installed:
+        require(
+            active["release"] == release,
+            "Release contents changed without a new version",
+        )
+    if check or not available:
+        return {
+            "status": "available" if available else "current",
+            "installed": installed,
+            "latest": release["version"],
+            "managed": managed,
+            "sha256": release["sha256"],
+            "size": release["size"],
+        }
+    return install(root.parent.parent, release, expected=before)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Install the Sweat CLI, native hosts and agent skill."
+    )
+    parser.add_argument("--prefix", type=Path, default=Path.home() / ".local")
+    parser.add_argument("--archive", type=Path, help="Local copy of the exact release archive")
+    args = parser.parse_args()
+    require(
+        sys.implementation.name == "cpython" and (3, 9) <= sys.version_info[:2] <= (3, 14),
+        "Use CPython 3.9 through 3.14.",
+    )
+    require(
+        BOOT is not None,
+        "Use the published installer at https://sweat-lang.org/install.py",
+    )
+    prefix = args.prefix.expanduser().resolve()
+    result = install(prefix, BOOT, args.archive)
+    print("Installed Sweat", result["version"], "at", result["launcher"])
+    print("Agent skill:", result["skill"])
+    if WINDOWS:
+        print("Add", prefix / "bin", "to PATH in your user environment.")
+    else:
+        print("For this shell run: export PATH=" + shlex.quote(str(prefix / "bin")) + ':"$PATH"')
+    print("Check the installation with sweat hardware and sweat update --check.")
+    print(
+        "In your project folder, print a preview configuration with sweat mcp --direct --root . --config"
+    )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, sp.SubprocessError) as err:
+        sys.exit("Installation failed: " + str(err))

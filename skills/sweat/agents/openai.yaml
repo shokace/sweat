@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sweat"
+  short_description: "Build and live-edit native Sweat binaries with AI"
+  default_prompt: "Use $sweat to inspect my hardware, edit this .swt binary, and verify the result."

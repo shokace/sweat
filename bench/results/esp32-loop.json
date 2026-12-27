@@ -1,0 +1,75 @@
+{
+  "schema": "sweat.ram.v1",
+  "chip": "esp32",
+  "isa": "xtensa",
+  "link": "uart",
+  "case": null,
+  "revision": "90271034f12082ec466494a13c2856731704177eeb9c6666b4b41126cc7d0b3e",
+  "text_address": 1074331904,
+  "entry": 1074331680,
+  "window_address": 1073545280,
+  "code_bytes": 340,
+  "window_bytes": 48,
+  "image_bytes": 784,
+  "sha256": "2f5ab77c456e284f88ae4ec09d2980049b1014757b444448648e2a1686dce136",
+  "expected": 2,
+  "sample_hex": "0100000000000000000000000000000000000000000000000000000000000000",
+  "simulated_steps": 36,
+  "scope": "repeat a single-pin cycle from RAM until EN reset or power loss",
+  "pad": {
+    "gpio": 2,
+    "wait_cycles": 40002000,
+    "levels": [
+      [
+        2000,
+        1
+      ],
+      [
+        20002000,
+        0
+      ]
+    ],
+    "samples": [
+      1,
+      0
+    ],
+    "final": "released"
+  },
+  "repeat": true,
+  "artifact": "866d5a5a05887018f6beb27304a2f46e45e0e95c81f975edb2eccdf285fadc0b",
+  "active": true,
+  "hardware": {
+    "chip": "esp32",
+    "link": "uart",
+    "ram_available": true,
+    "model": "ESP32-D0WD-V3 (revision v3.1)",
+    "observation": {
+      "result": 2,
+      "cycles": 40002172,
+      "memory_hex": "0100000000000000000000000000000000000000000000000000000000000000",
+      "verified": true,
+      "checked_bytes": 32,
+      "window_fnv1a": "e29048c4",
+      "counter_scope": "one call including harness overhead"
+    },
+    "second_cycle": {
+      "result": 2,
+      "cycles": 40002172,
+      "memory_hex": "0100000000000000000000000000000000000000000000000000000000000000",
+      "verified": true,
+      "checked_bytes": 32,
+      "window_fnv1a": "e29048c4",
+      "counter_scope": "one call including harness overhead"
+    },
+    "reset_requested": false,
+    "flash_written": false,
+    "state": "running in RAM until reset"
+  },
+  "program": "Blink-Loop.swt",
+  "date": "2026-12-27",
+  "function_sha256": "39a1598531e63cbb7a6c247d88ec9769ff67754d7d2a54bef9a19eb0020f119c",
+  "function_offset": 2749,
+  "transfer_offset": 408,
+  "tool": "esptool 5.3.1",
+  "evidence": "ESP32 DevKit V1 GPIO2. Two cycles reported before the autonomous loop continued silently in RAM. The first two bytes record electrical pad levels."
+}

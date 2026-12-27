@@ -1,0 +1,43 @@
+{
+  "schema": "sweat.ram.v1",
+  "chip": "esp32",
+  "isa": "xtensa",
+  "link": "uart",
+  "case": "paper.check",
+  "revision": "33aa988e9a2b5fc6b5be3f2e1c2f916d0e5844d8a2afa3ac2688a7fd2c5781bf",
+  "text_address": 1074331904,
+  "entry": 1074331680,
+  "window_address": 1073545280,
+  "code_bytes": 281,
+  "window_bytes": 224,
+  "image_bytes": 912,
+  "sha256": "43c2d44a1028088e889ebd669b040a80eed8261a173c43eb5196d611f7eb923d",
+  "expected": 32,
+  "sample_hex": "54414e4b20202020202020323230204c4c4f5720574154455220202020202020",
+  "simulated_steps": 951,
+  "scope": "entry computation only, no bus or pin actions",
+  "artifact": "64cde64326bea8b29a70f3db5c8c10fa559e9ddac05f55284f451c2148ffc10c",
+  "active": true,
+  "hardware": {
+    "chip": "esp32",
+    "link": "uart",
+    "ram_available": true,
+    "model": "ESP32-D0WD-V3 (revision v3.1)",
+    "observation": {
+      "result": 32,
+      "cycles": 1802,
+      "memory_hex": "54414e4b20202020202020323230204c4c4f5720574154455220202020202020",
+      "verified": true,
+      "checked_bytes": 32,
+      "window_fnv1a": "92fe7046",
+      "counter_scope": "one call including harness overhead"
+    },
+    "restart": "flash entry observed",
+    "reset_requested": true,
+    "flash_written": false
+  },
+  "date": "2026-12-27",
+  "program": "letterboard.swt",
+  "evidence": "One physical run of the entry computation via CP2102 UART0. No display connected. Clock rate not measured.",
+  "tool": "esptool 5.3.1"
+}

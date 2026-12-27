@@ -1,0 +1,93 @@
+name: Check Sweat environment
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python build_hosts.py macos-arm64 macos-x86_64
+      - run: python build_native.py macos-arm64 macos-x86_64
+      - run: python build_reference.py --check
+      - run: python -m unittest discover -v tests
+      - run: python install.py --prefix "$RUNNER_TEMP/kit"
+      - name: Check host ABI, linked instruction bytes and NEON variants
+        run: |
+          python bench/run.py --check
+          if [ "$(uname -m)" = arm64 ]; then python bench/run.py --pairwise --check; fi
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y clang llvm lld xvfb xauth
+      - run: python build_hosts.py all
+      - run: python build_native.py all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: empty-windows-hosts
+          path: |
+            packs/windows-arm64
+            packs/windows-x86_64
+            packs/manifest.json
+            packs/native/windows-*
+            packs/native/manifest.json
+      - name: Prepare isolated test tools and pinned sandbox
+        run: |
+          python -m venv build/tests
+          build/tests/bin/python -m pip install --only-binary=:all: --require-hashes -r sweatkit/mcp.lock
+          build/tests/bin/python -m pip install mcp==2.4.1 unicorn==2.1.4 pefile==2024.8.26 pyelftools==0.33
+      - run: build/tests/bin/python -m unittest discover -v tests
+      - name: Exercise native Linux windows with Xvfb
+        run: xvfb-run -a env SWEAT_WINDOW_TEST=1 build/tests/bin/python -m unittest discover -s tests -p test_native_canvas.py -v
+      - run: build/tests/bin/python -m unittest discover -v -s tests -p 'emulated*.py'
+      - name: Compare linked functions against assembly and optimized Rust and C
+        run: |
+          python bench/run.py --check
+          if grep -qw avx2 /proc/cpuinfo; then
+            python bench/run.py --tuned --trials 17 --output build/linux-avx2.json
+            python bench/run.py --unrolled --trials 17 --output build/linux-avx2-unrolled.json
+          fi
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('build/linux-avx2.json') != ''
+        with:
+          name: linux-avx2-measurements
+          path: build/linux-avx2*.json
+      - run: python package.py
+      - name: Exercise packaged editor away from checkout
+        run: |
+          tar xzf releases/sweat.tar.gz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          python sweat/install.py --prefix "$RUNNER_TEMP/kit"
+          kit/bin/sweat mcp --setup
+          mkdir apps
+          printf "sw.new('sensor')\nsw.test()\n" | kit/bin/sweat code --root apps --file meter.swt --commit new --write
+          test "$(printf '\001\054' | apps/meter.swt --stdin)" = 600
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: empty-windows-hosts
+          path: packs
+      - run: python -m unittest discover -v tests
+      - run: python install.py --prefix "$env:RUNNER_TEMP/kit"
+      - name: Verify the optional MCP runtime on x64
+        run: |
+          python -m venv build/tests
+          build/tests/Scripts/python.exe -m pip install --only-binary=:all: --require-hashes -r sweatkit/mcp.lock
+          build/tests/Scripts/python.exe -m unittest discover -v -s tests -p test_code_mode.py
