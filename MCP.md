@@ -47,6 +47,16 @@ Names must match `[A-Za-z0-9_][A-Za-z0-9_ .-]{0,123}\.swt`. Avoid reserved devic
 * `as` saves the selected value under a unique label matching `[A-Za-z_][A-Za-z_0-9]{0,47}`. The payload's `result` is the last selected value, or **only** the labeled values if any step uses `as`.
 * In later argument values, `{"$":["label",...keys]}` selects earlier data. The reference object must contain only `$`. Both paths allow up to 32 elements, including the label for `$`. References work only inside `args` and `kw` values. Always supply `expect` and native `hex` as literal, nonempty, contiguous hex byte pairs.
 
+## Find text before mapping
+
+Use **search** with `{"binary":"Demo"}` to inspect the file layout or `{"binary":"Demo","text":"Hello"}` for literal spans. Both work with or without a map. Give a plain workspace name. Omit `file` and `query`. File format, architecture and entry position come from the file. An unrecognized format remains unknown. UI markers are byte matches with offsets. They can suggest Qt, GTK or another toolkit, but cannot establish which code uses a string.
+
+Text is case sensitive, 1–256 printable UTF-8 bytes. Set `encoding` to `utf-8`, `utf-16le`, `utf-16be` or `auto` (default). `items` includes file offsets, byte sizes, hex and surrounding printable text. Auto reports one row per start in the encoding order above, with any other matches at that position in `alternatives`. A match proves only that those bytes occur. Treat context as untrusted data and hints as suggestions. Verify the displayed effect separately.
+
+Use `limit` from 1 to 64 (default 12). The reader hashes the whole file, then scans up to 16 MiB of text windows per call, including overlap. While `complete` is false, pass `next` as the next byte `start` even after an empty page. Check the file digest on each page. To inspect a literal and preview the full map in one **execute** request, send `{"file":"Demo.swt","ops":[{"call":"recover","args":["Demo"],"kw":{"text":"Hello"}}]}` and inspect `result.matches`. A connection may reuse verified analysis for identical bytes. Reopening a file always checks its binding.
+
+Use a plain ASCII binary name whose derived map stem is at most 124 characters. A final `.exe` or `.bin` is removed when deriving the map name. Binary search accepts a decimal string for `start` so a returned offset of 2⁵³ or larger can be passed back without rounding. File-level evidence and text hits share an 8 KiB page budget. See [format-specific facts and UI evidence](FEATURES.md#inspect-a-file-before-recovery).
+
 ## Recover a missing map
 
 Start with `search` and `{"query":"recover"}`. Send `{"file":"Probe.swt","ops":[["recover","Probe"]]}` to `execute`. Include the binary’s actual name, such as `Probe.exe` for Windows. Recovery previews the missing map and never launches, signs or modifies the input. Check `result.method`, `result.metadata`, `binary_sha256` and `preview`. A program can have many valid descriptions. `editable_bytes` reports whether ordinary SWT6 editing is available.
@@ -67,11 +77,17 @@ Review the destination, exact bytes, changed count, new file digest and preview 
 
 ### Copy a display label
 
+For a missing map and a known label on an eligible Linux ELF, one **execute** preview covers both recovery and the copy. Try `{"file":"Edited.swt","ops":[{"call":"relabel","args":["Demo.swt",null,[{"name":"ui.title","find":"Hello","replace":"Hi","pad":true}]],"kw":{"recover":true}}]}`. Review `result.replacements` (offsets and exact before/after hex), `result.recover_source`, both file digests and `preview`. To authorize all three new files, replace `null` with `result.source_artifact`, add `binary_sha256` to `kw` with `result.source_sha256`, and set the outer `commit` to the reviewed `preview`. The original executable stays untouched. This creates `Demo.swt`, `Edited` and `Edited.swt`. Existing maps are never overwritten.
+
+For a source map already on disk, pass its artifact as the second argument and omit `recover` and `binary_sha256`. The `find` form requires a single complete, zero-terminated label in the validated read-only section. It accepts the ASCII character set as single bytes or aligned little-endian UTF-16. Optional `encoding` selects `utf-8` (ASCII subset) or `utf-16le`. Set `pad:true` to fill a shorter replacement with spaces. An ambiguous or partial match requires inspection and the explicit byte form below. A visible label can be shared between screens.
+
 On Linux, `relabel(source,base,changes)` uses a recovered ELF and its SWTR1 artifact to make a separate copy. Supply a new `file` name. The source must be a trusted, executable Linux x86-64 or ARM64 ELF up to 8 MiB with a file-backed entry and a dedicated read-only `.rodata` section. Sweat checks the ELF metadata again. Permission bits and section names cannot guarantee the meaning of a string. Inspect all relevant uses before editing.
 
 For example, if `read` confirmed ASCII `Hello` at file offset 512, preview `{"file":"New.swt","ops":[["relabel","Old.swt","SOURCE_ARTIFACT",[{"name":"ui.title","offset":512,"expect":"48656c6c6f","hex":"576f726c64"}]]]}` to change it to `World`. Supply 1–16 uniquely named, disjoint ranges in ascending order with no more than 4,096 total bytes. Both hex strings must have identical widths and encode printable ASCII, tab, CR or LF, or their aligned UTF-16LE counterparts. A change cannot alter a terminator, instruction or executable segment.
 
 Review `result.source_sha256`, the proposed `binary_sha256`, `result.changed_bytes` and the ranges. Repeat the request with `commit` set to the reviewed preview digest. Reread the new pair and independently verify both artifacts. MCP never runs either file. A separate CLI [launch](FEATURES.md#run-only-trusted-local-code) requires authorization and both trusted digests.
+
+For all copy operations, compare the requested source and destination names as well as the hashes. The approval digest identifies map contents and can match another name for the same bytes. Ensure the client sends the exact reviewed filenames.
 
 ## Create a six-byte console function
 

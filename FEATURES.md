@@ -34,6 +34,21 @@ For your own bytes use `create App.swt --bytes FILE --spec -` with JSON map fiel
 
 For macOS whole images, supply the signed file and map its signature as data. Placing a macOS host function or patching macOS executable bytes requires a Mac for signing. Elsewhere `verify` reports `unchecked-on-this-host` for the Mac signature.
 
+## Inspect a file before recovery
+
+`sweat identify App.exe` reads the file directly. It checks headers independently of the filename. An unknown input still gets an exact byte count and SHA-256. Missing fields indicate unavailable evidence.
+
+| Format | Evidence available from supported layouts |
+| --- | --- |
+| ELF | Declared type, bit width, byte order, architecture and file-backed entry where known. Both shared libraries and position-independent executables can use ET_DYN. |
+| Windows PE | Executable, DLL or other image, bit width, machine, subsystem name and number. `cli_metadata` reports a recognized managed metadata layout. A recognized NSIS overlay describes the installer container. |
+| Mach-O | Image kind, bit width and CPU. Universal files report slice identities individually and have no single entry. |
+| WebAssembly, scripts and other bytes | Recognized module structure or interpreter declaration where available. A filename alone cannot establish a runtime or bare target. |
+
+`sweat text App.exe "Hello"` returns [literal matches](MCP.md#find-text-before-mapping) with file offsets and exact hex. Set `--encoding utf-16le` to restrict the search. Pass each `next` to `--start` until `complete` is true. On every page compare the SHA-256 with the first result. The scanner can find overlapping spans. A program can also construct, translate or decompress text at runtime.
+
+UI evidence includes matched bytes and offsets for recognizable module or symbol names in the first 64 KiB of files up to 8 MiB, or the first 4 KiB of larger files. A match can be incidental. Absence of a marker says nothing about the rest of the file. A markup or toolkit hint never authorizes a change.
+
 ## Recover a missing map
 
 `sweat recover App` previews a missing `App.swt`. Add `--from-map Backup.swt` for an exact matching backup. Supply `--target DEVICE --load-address ADDRESS` together for a bare `.bin` with a known ABI. Without that information the bytes can still be described as data. Repeat the same preview with `--expect BINARY_SHA256 --save PREVIEW_SHA256` to save only the new map.

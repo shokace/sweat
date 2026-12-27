@@ -86,7 +86,7 @@ class Documentation(unittest.TestCase):
                 args["ops"][0].append(preview["binary_sha256"])
                 saved = api.call("execute", dict(args, commit=preview["preview"]))
                 for doc in ("MCP.md", "skills/sweat/references/pair_mcp.md"):
-                    request, = re.findall(r'`(\{"file":"Edited.swt",.*?\})`', read(doc))
+                    request, = re.findall(r'`(\{"file":"Edited\.swt","ops":\[\["patch_copy",.*?\})`', read(doc))
                     request = json.loads(request.replace("SOURCE_ARTIFACT", saved["artifact"]))
                     reply = api.call("execute", request)
                     self.assertEqual(reply["status"], "preview")

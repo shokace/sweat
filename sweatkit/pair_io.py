@@ -73,12 +73,12 @@ def read(path, maximum):
         now = os.fstat(fd)
         _ordinary(now)
         require(os.path.samestat(st, now), "file was replaced")
-        data = f.read(maximum + 1)
-        require(len(data) == st.st_size, "file size changed")
+        data = f.read(st.st_size)
+        require(len(data) == st.st_size and not f.read(1), "file size changed")
     return data
 
 
-def load(path, *, observations=False, guard=None):
+def load(path, *, observations=False, guard=None, cache=None):
     from .pair import _parsed
 
     path = _leaf(path)
@@ -88,7 +88,7 @@ def load(path, *, observations=False, guard=None):
 
         if sidecar.startswith(recover_record.MAGIC):
             require(observations, "descriptive map. Use inspect, verify, read, context or MCP map")
-            return recover_record.load(path, sidecar, guard)
+            return recover_record.load(path, sidecar, guard, cache=cache)
     decoded = fmt.decode(sidecar)
     spec = decoded[0]
     app, _ = paths(path, spec["target"], spec["kind"])

@@ -162,8 +162,12 @@ def _symbols(data, sections, record, relocatable, arm):
                     return
 
 
-def describe(data: bytes, *, readonly=None) -> Optional[dict]:
-    """Return file offsets from a standard ELF object, executable or shared image."""
+def describe(data: bytes, *, readonly=None, layout_only=False, identity=None) -> Optional[dict]:
+    """Return file offsets from a standard ELF object, executable or shared image.
+
+    After verifying the full observations, callers can request layout_only to
+    skip symbol enumeration. Symbol table and mapping checks still apply.
+    """
     if len(data) < 16 or not data.startswith(b"\x7fELF") or data[6] != 1:
         return None
     cls, encoding = data[4:6]
@@ -244,7 +248,8 @@ def describe(data: bytes, *, readonly=None) -> Optional[dict]:
             note = f"ELF {label} segment {i} ({access}), file-backed bytes."
             rows.append(_row(f"elf.segment.{i}", off, length, note))
 
-    rows.extend(_symbols(data, sections, symbol, typ == 1, machine == 40))
+    if not layout_only:
+        rows.extend(_symbols(data, sections, symbol, typ == 1, machine == 40))
     if readonly is not None and cls == 2 and encoding == 1 and data[7] in (0, 3):
         # Collect only plain, allocated, read-only text data. Never trust the
         # spelling of a section name in a sidecar as authority to edit bytes.
@@ -261,6 +266,10 @@ def describe(data: bytes, *, readonly=None) -> Optional[dict]:
                 if (ty == 1 and flags == 4 and off <= start and end <= off + length
                         and item.address == addr + start - off):
                     readonly.append((start, end))
+    if identity is not None:
+        # ET_DYN covers shared libraries and position-independent executables.
+        # Preserve the declared type rather than guessing based on the suffix.
+        identity.update(bits=bits, byte_order=endian, kind=kind)
     return {
         "format": "ELF",
         "architecture": arch,

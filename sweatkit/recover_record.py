@@ -7,7 +7,9 @@ regular file. It has a separate reader and cannot be parsed as a native pair.
 import hashlib
 import json
 import re
+from collections import OrderedDict
 from dataclasses import dataclass
+from functools import cached_property
 
 from . import mcp_stdio, pair_format as fmt
 from .pair_format import require
@@ -16,10 +18,82 @@ from .recover_file import MAX_LENGTH, ScanLimit, Source, companion
 MAGIC = b"SWTR:SIDECAR:v1!"
 MAX_OBSERVED = 8192
 MAX_ANNOTATIONS = 8192
+_CACHE_ENTRIES = 8
+_CACHE_BYTES = 4 << 20
 FIELDS = (
     "suffix", "sha256", "size", "format", "architecture", "entry", "scope",
     "observations", "annotations",
 )
+
+
+def _copy(values):
+    # These are all the mutable containers in a validated SWTR1 record.
+    result = values.copy()
+    for field in ("observations", "annotations"):
+        result[field] = [dict(row, links=row["links"].copy()) for row in values[field]]
+    return result
+
+
+class Cache:
+    """One session's recent analyses and validated maps, bounded by count and wire size.
+
+    Only create can populate (file digest, size, suffix) keys. Decoding a map
+    establishes its validity for those exact map bytes, never its provenance.
+    """
+
+    def __init__(self):
+        self._entries = OrderedDict()
+        self._input = self._rows = None
+
+    def clear(self):
+        self._entries.clear()
+        self._input = self._rows = None
+
+    def _hash_input(self, data):
+        # Compare the entire new read with the immutable bytes previously
+        # hashed here. No supplied digest, timestamp or filename can authorize reuse.
+        if self._input is None or data != self._input[1]:
+            self._input = fmt.sha(data), data
+        return self._input
+
+    def _get(self, key):
+        entry = self._entries.get(key)
+        if entry is not None:
+            self._entries.move_to_end(key)
+            return entry
+
+    def _put(self, key, raw, values, *, shared_rows=None):
+        if len(raw) > _CACHE_BYTES:
+            return
+        if shared_rows is None:
+            private = _copy(values)
+        else:
+            private = _copy(dict(values, observations=[]))
+            private["observations"] = shared_rows
+        self._entries[key] = raw, private
+        while (len(self._entries) > _CACHE_ENTRIES
+               or sum(len(data) for data, _ in self._entries.values()) > _CACHE_BYTES):
+            self._entries.popitem(last=False)
+
+    def _observations(self, source):
+        # Only create() can establish this structural provenance. A decoded
+        # sidecar with a matching self-declared digest is not evidence.
+        entry = self._get((source.digest, source.size, ""))
+        return entry[1] if entry else None
+
+    def _label_map(self, values, known):
+        # Only unmodified structural rows are shared. Each replacement still
+        # validates names, links, offsets, sizes and the new file digest.
+        rows = known["observations"]
+        if self._rows is None or self._rows[0] is not rows:
+            self._rows = rows, _json(rows)
+        values = dict(values, observations=rows)
+        raw = _encode(values, known=known, encoded_rows=self._rows[1])
+        if len(raw) <= _CACHE_BYTES:
+            self._put(raw, raw, values, shared_rows=rows)
+        else:
+            self._rows = None
+        return raw
 
 
 def _text(value, maximum):
@@ -85,7 +159,23 @@ def _describe(data):
     return None, "opaque"
 
 
-def create(source, suffix):
+def _analysis_key(source, suffix):
+    source.recheck()
+    return source.digest, source.size, suffix
+
+
+def create(source, suffix, cache=None):
+    # Virtual edit overlays have their own verification protocol. Only cache
+    # observations made from a checked file, using the caller's current guard.
+    if type(source) is not Source or type(suffix) is not str:
+        cache = None
+    if cache is not None:
+        key = _analysis_key(source, suffix)
+        hit = cache._get(key)
+        if hit is not None:
+            raw, values = hit
+            require(len(raw) <= fmt.MAX_MAP, "map too large")
+            return Record(source, raw, values)
     with source.metadata() as data:
         try:
             details, scope = _describe(data)
@@ -100,10 +190,13 @@ def create(source, suffix):
         architecture=details["architecture"], entry=details["entry"], scope=scope,
         observations=rows, annotations=[],
     )
-    return _record(source, values)
+    record = _record(source, values)
+    if cache is not None:
+        cache._put(key, record.sidecar, values)
+    return record
 
 
-def _validate(values):
+def _validate(values, *, known=None):
     fmt.keys(values, FIELDS, FIELDS)
     size = fmt.number(values["size"], MAX_LENGTH, "invalid file size")
     sha = values["sha256"]
@@ -121,6 +214,10 @@ def _validate(values):
     names = set()
     references = set()
     for rows in (observed, annotations):
+        if rows is observed and known is not None and size == known["size"] and rows is known["observations"]:
+            # The complete canonical observations were validated in create().
+            names.update(row["name"] for row in rows)
+            continue
         for row in rows:
             fmt.keys(row, ("name", "note", "kind", "offset", "size", "links"),
                      ("name", "kind", "links", "note"))
@@ -137,7 +234,8 @@ def _validate(values):
                 start = fmt.number(row.get("offset"), size, "invalid file offset")
                 fmt.number(row.get("size"), size - start, "invalid file span", 1)
     require(references <= names, "unknown range link")
-    fmt._check_features(observed + annotations, names)
+    if any(row["kind"] == "feature" for row in annotations):
+        fmt._check_features(observed + annotations, names)
     require(
         (not size and not observed)
         or (size and observed and observed[0]["name"] == "file"
@@ -146,25 +244,49 @@ def _validate(values):
     )
 
 
-def _encode(values):
-    _validate(values)
-    payload = json.dumps(values, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+def _json(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def _encode(values, *, known=None, encoded_rows=None):
+    _validate(values, known=known)
+    if encoded_rows is None:
+        payload = _json(values)
+    else:
+        # Preserve the canonical sorted-key wire form of the same rows.
+        payload = b"{" + b",".join(
+            _json(k) + b":" + (encoded_rows if k == "observations" else _json(values[k]))
+            for k in sorted(values)
+        ) + b"}"
     raw = MAGIC + hashlib.sha256(payload).digest() + payload
     require(len(raw) <= fmt.MAX_MAP, "map too large")
     return raw
 
 
-def decode(raw):
+def _decode(raw, cache):
     head = len(MAGIC) + 32
     require(head < len(raw) <= fmt.MAX_MAP and raw.startswith(MAGIC), "invalid recovery map")
-    data = raw[head:]
+    if type(raw) is not bytes:
+        raw = memoryview(raw).tobytes()
+    data = memoryview(raw)[head:]
     require(hashlib.sha256(data).digest() == raw[len(MAGIC):head], "map checksum mismatch")
+    if cache is not None:
+        hit = cache._get(raw)
+        if hit is not None:
+            return hit
     try:
-        values = mcp_stdio.parse_json(data)
+        values = mcp_stdio.parse_json(data.tobytes())
     except (ValueError, RecursionError):
         raise ValueError("invalid recovery map payload") from None
     require(raw == _encode(values), "noncanonical recovery map")
-    return values
+    if cache is not None:
+        cache._put(raw, raw, values)
+    return raw, values
+
+
+def decode(raw, cache=None):
+    values = _decode(raw, cache)[1]
+    return _copy(values) if cache is not None else values
 
 
 def spec(values):
@@ -185,10 +307,17 @@ def spec(values):
 class Record:
     binary: Source
     sidecar: bytes
-    values: dict
-    spec: dict
+    _facts: dict
     start = 0
     address = None
+
+    @cached_property
+    def values(self):
+        return _copy(self._facts)
+
+    @cached_property
+    def spec(self):
+        return spec(self._facts)
 
     @property
     def length(self):
@@ -198,18 +327,21 @@ class Record:
     def code(self):
         return self.binary
 
-    @property
+    @cached_property
     def artifact(self):
         return fmt.sha(self.sidecar)
 
     def info(self):
+        values = self._facts
         return dict(
-            kind="observed", format="SWTR1", file_format=self.values["format"],
-            architecture=self.values["architecture"], entry_file_offset=self.values["entry"],
-            scope=self.values["scope"], artifact=self.artifact, binary_sha256=self.binary.digest,
-            binary_bytes=self.length, map_bytes=len(self.sidecar), ranges=len(self.spec["ranges"]),
-            annotations=len(self.values["annotations"]), offset_scope="file",
-            target=None, project=self.spec["project"], editable_bytes=False, patch_copy=self.length > 0, checks=0,
+            kind="observed", format="SWTR1", file_format=values["format"],
+            architecture=values["architecture"], entry_file_offset=values["entry"],
+            scope=values["scope"], artifact=self.artifact, binary_sha256=self.binary.digest,
+            binary_bytes=self.length, map_bytes=len(self.sidecar),
+            ranges=len(values["observations"]) + len(values["annotations"]),
+            annotations=len(values["annotations"]), offset_scope="file",
+            target=None, project=fmt.sha(b"SWTR project v1\0" + bytes.fromhex(self.binary.digest))[:32],
+            editable_bytes=False, patch_copy=self.length > 0, checks=0,
         )
 
     def verify(self):
@@ -232,14 +364,14 @@ class Record:
 
 
 def _record(source, values):
-    return Record(source, _encode(values), values, spec(values))
+    return Record(source, _encode(values), values)
 
 
-def load(path, raw, guard):
-    values = decode(raw)
-    source = Source(companion(path, values["suffix"]), guard)
+def load(path, raw, guard, cache=None, *, input_snapshot=False):
+    raw, values = _decode(raw, cache)
+    source = Source(companion(path, values["suffix"]), guard, cache=cache if input_snapshot else None)
     require(
         source.size == values["size"] and source.digest == values["sha256"],
         "companion file differs from recovery map",
     )
-    return Record(source, raw, values, spec(values))
+    return Record(source, raw, values)

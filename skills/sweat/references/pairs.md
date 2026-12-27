@@ -6,6 +6,20 @@ Use `sweat --version`, `sweat hardware`, `sweat targets` and `sweat abi local`. 
 
 Use a dedicated directory and plain ASCII map names of up to 128 characters including `.swt`. For an SWT6 map named `App.swt` the companion is `App` (macOS or Linux target), `App.exe` (Windows) or `App.bin` (bare). Rename both together. Use single-link regular files and avoid symlinks and reserved device names. If the image is missing, `sweat inspect App.swt --map-only --spec` gives unverified descriptions only.
 
+## Identify a binary
+
+Run `sweat identify Demo` without a map. Use `file_format`, `architecture` and the available header fields to distinguish ELF, PE, Mach-O, WebAssembly and other inputs. For Windows files, check the image kind, bit width and subsystem. Report managed metadata only when `cli_metadata` is true. A filename extension or UI marker cannot establish an executable type. Leave missing facts unknown.
+
+## Find literal text
+
+Start with `sweat text Demo "Hello"` on the binary itself. No map or execution is needed. Pick a distinctive, case-sensitive printable literal of 1–256 UTF-8 bytes. Search matches exact bytes, including overlaps and odd offsets, without regex or Unicode normalization. Generated, compressed or external text may have no literal match.
+
+* The default `auto` checks `utf-8`, `utf-16le` and `utf-16be` in that order. It returns one item per matching byte offset and lists other matches there in `alternatives`. To inspect one interpretation, use an explicit encoding, for example `sweat text Demo "Hello" --encoding utf-16le`.
+* Start at byte zero for full coverage. Each page covers match starts from `--start` up to but excluding `scanned_to`. The text scan is capped at 16 MiB per page and each request hashes the whole file. Use `--limit` for 1–64 hits (default 12). Even a short or empty page can have more. Repeat with `--start N` using `next` until `complete` is true. Restart if `binary_sha256` changes.
+* Check each match's `offset`, `size`, `encoding`, `hex` and `context`. Both `offset` and `context_offset` count bytes from file start. Use the match's `offset` for a guarded edit. With a map, inspect a five-byte hit at 512 using `sweat read Demo.swt --file-offset 512 --size 5`.
+
+For eligible Linux ELF text, [copy a label](pair_mcp.md#copy-a-label) with one preview and approval for the missing source map and new pair. Search covers more encodings and locations than `relabel` accepts. UI hints are untrusted suggestions. Confirm the rendered output independently before claiming a visible change.
+
 ## Recover a missing map
 
 `sweat recover BINARY` previews a map without saving it. Run it in the binary’s directory using plain sibling names. Sweat drops a final `.exe` or `.bin` before adding `.swt`, so both `Probe` and `Probe.exe` map to `Probe.swt`. Recovery refuses an existing map. It never executes, signs or modifies the binary.
@@ -25,7 +39,7 @@ To save only the missing map, repeat the command with the same options and both 
 
 For SWTR1, use `sweat inspect App.swt`, `sweat verify App.swt`, `sweat context App.swt --offset 0` and `sweat read App.swt --offset 0 --size 1`. Adjust the window to the file. Use [MCP](pair_mcp.md#recover-a-missing-map) to add or remove human annotations. Use `sweat read App.swt --strings --size 4096` for printable labels, or `--text` for a complete UTF-8 window. For a nonempty SWTR1 file, [edit a binary copy](pair_mcp.md#edit-a-binary-copy) with equal-size replacements. In-place byte patches, ports, tests, tuning and live sessions require SWT6.
 
-For a supported Linux ELF, [copy a label](pair_mcp.md#copy-a-label) into a separate pair. For an independently trusted Linux application with a reviewed SWTR1 map, `sweat launch App --trust MAP_SHA256 --expect BINARY_SHA256` replaces the CLI process with the native program. Pass arguments separately with `--arg=VALUE`. This requires explicit authorization, compatible Linux x86-64 or ARM64 and a file that already has execute permission. The program runs with your permissions, current directory and environment. It can write files and use the network. Do not launch on the strength of recovery or a digest alone.
+For an independently trusted Linux application with a reviewed SWTR1 map, `sweat launch App --trust MAP_SHA256 --expect BINARY_SHA256` replaces the CLI process with the native program. Pass arguments separately with `--arg=VALUE`. This requires explicit authorization, compatible Linux x86-64 or ARM64 and a file that already has execute permission. The program runs with your permissions, current directory and environment. It can write files and use the network. Do not launch on the strength of recovery or a digest alone.
 
 ## Native entry
 

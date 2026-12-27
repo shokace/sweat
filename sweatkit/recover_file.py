@@ -86,7 +86,7 @@ def companion(path, suffix):
 class Source:
     """A checked snapshot for small images or a guarded window on a large file."""
 
-    def __init__(self, path, guard=None):
+    def __init__(self, path, guard=None, *, cache=None):
         self.path = path
         self.guard = guard
         self.root = path.parent.lstat()
@@ -98,7 +98,8 @@ class Source:
         self.handle_revision = None if WINDOWS else self.revision
         self.size = initial.st_size
         require(0 <= self.size <= MAX_LENGTH, "unsupported file size")
-        self.digest, self.data = self._hash(self.size <= MAX_CODE)
+        self.digest, self.data = self._hash(self.size <= MAX_CODE, cache=cache)
+        self._snapshot = self.digest, self.data
 
     def _check(self, st):
         io._ordinary(st)
@@ -139,25 +140,42 @@ class Source:
             self._check_handle(os.fstat(fd))
         self.check()
 
-    def _hash(self, collect):
+    def _hash(self, collect, *, cache=None):
         digest = hashlib.sha256()
-        chunks = []
         left = self.size
         with self._open() as stream:
+            if collect:
+                # The resident path is already bounded by MAX_CODE. Read it
+                # once, with one extra byte to detect an unexpected extension.
+                if self.guard is not None:
+                    self.guard()
+                data = stream.read(left)
+                require(len(data) == left and not stream.read(1), "binary length changed during recovery")
+                if cache is not None:
+                    return cache._hash_input(data)
+                return hashlib.sha256(data).hexdigest(), data
             while left:
                 if self.guard is not None:
                     self.guard()
                 chunk = stream.read(min(left, BLOCK))
                 require(chunk, "binary shortened during recovery")
                 digest.update(chunk)
-                if collect:
-                    chunks.append(chunk)
                 left -= len(chunk)
             require(not stream.read(1), "binary grew during recovery")
-        return digest.hexdigest(), b"".join(chunks) if collect else None
+        return digest.hexdigest(), None
 
     def recheck(self):
-        require(self._hash(False)[0] == self.digest, "binary content changed")
+        message = "binary content changed"
+        require((self.digest, self.data) == self._snapshot, message)
+        if self.data is None:
+            require(self._hash(False)[0] == self.digest, message)
+            return
+        # Compare every byte directly to the immutable image hashed on open.
+        # Metadata alone is insufficient even for a cache hit.
+        with self._open() as stream:
+            if self.guard is not None:
+                self.guard()
+            require(stream.read(self.size) == self.data and not stream.read(1), message)
 
     @contextmanager
     def metadata(self):

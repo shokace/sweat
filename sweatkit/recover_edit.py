@@ -8,8 +8,9 @@ import hashlib
 import os
 import re
 import stat
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from . import pair_format as fmt, pair_io as io, recover_record
@@ -86,29 +87,43 @@ class Copy:
     sidecar: bytes
     changed: int
     labels: list
+    recover_source: bool = False
+    review: tuple = ()
+    digest: str = ""
+    cache: object = None
 
     @property
     def destination(self):
-        return companion(self.path, self.original.values["suffix"])
+        return companion(self.path, self.original._facts["suffix"])
 
-    @property
+    @cached_property
     def artifact(self):
         return fmt.sha(self.sidecar)
 
-    @property
+    @cached_property
     def binary_sha256(self):
+        if self.digest:
+            return self.digest
         return fmt.sha(self.data) if isinstance(self.data, bytes) else self.data.digest
 
     def report(self):
-        return dict(source=self.source_map.name, source_artifact=self.original.artifact,
+        report = dict(source=self.source_map.name, source_artifact=self.original.artifact,
                     source_sha256=self.original.binary.digest, binary=self.destination.name,
                     map=self.path.name, binary_sha256=self.binary_sha256, artifact=self.artifact,
                     format="SWTR1", binary_bytes=self.original.length, changed_bytes=self.changed,
                     labels=self.labels, executed=False)
+        if self.recover_source:
+            report["recover_source"] = self.original.info()
+        if self.review:
+            report["replacements"] = list(self.review)
+        return report
 
-    def guard(self):
+    def guard(self, *, installed=False):
         self.original.binary.recheck()
-        require(io.read(self.source_map, fmt.MAX_MAP) == self.original.sidecar, "source map changed")
+        if self.recover_source and not installed:
+            require(not io._exists(self.source_map), "source map already exists")
+        else:
+            require(io.read(self.source_map, fmt.MAX_MAP) == self.original.sidecar, "source map changed")
 
     def save(self, base, reviewed):
         require(self.artifact == reviewed and base == self.original.artifact, "review the copy preview")
@@ -116,33 +131,62 @@ class Copy:
         tx = io._Publication(self.path)
         self.guard()
         execute = bool(src.lstat().st_mode & stat.S_IXUSR) and os.access(src, os.X_OK)
-        with tx:
+        # One rollback journal covers every new file. Take both per-map locks
+        # for combined recovery and copy, without ever staging the input binary.
+        lock = io._Publication(self.source_map) if self.recover_source else nullcontext()
+        with lock as source_lock, tx:
             staged, _ = tx.stage("app", out, self.data, None, execute)
             meta, _ = tx.stage("map", self.path, self.sidecar, None)
             io._keep_origin(src, staged)
-            io._keep_origin(self.source_map, meta)
+            if source_lock:
+                recovered, _ = tx.stage("source", self.source_map, self.original.sidecar, None)
+                io._keep_origin(src, recovered, meta)
+                io._unchanged(recovered, self.original.sidecar, tx.pin(recovered))
+            else:
+                io._keep_origin(self.source_map, meta)
             for pending, data in ((staged, self.data), (meta, self.sidecar)):
                 st = tx.pin(pending)
                 io._unchanged(pending, data, st)
             self.guard()
             tx.owned()
             require(not io._exists(out) and not io._exists(self.path), "destination already exists")
+            if source_lock:
+                source_lock.owned()
+                tx.install(self.source_map, None)
             tx.install(out, None)
             tx.install(self.path, None)
-            require(io.load(self.path, observations=True).artifact == reviewed, "copy changed")
-            self.guard()
+            require(io.load(self.path, observations=True, cache=self.cache).artifact == reviewed,
+                    "copy changed")
+            self.guard(installed=True)
+            if source_lock:
+                source_lock.owned()
             tx.owned()
 
 
-def inputs(request, source, base):
+def inputs(request, source, base, *, recover=False, binary_sha256=None):
     path = request.api.root / leaf(request.file)
     original = request.api.root / leaf(source)
     require(path != original and not io._exists(path), "use a fresh destination")
-    raw = io.read(original, fmt.MAX_MAP)
-    require(fmt.sha(raw) == base, "unexpected source artifact")
-    require(raw.startswith(recover_record.MAGIC), "use variant and edit for an SWT6 pair")
-    p = recover_record.load(original, raw, request.guard)
-    dest = companion(path, p.values["suffix"])
+    if recover:
+        from . import pair_recover
+
+        proposal = pair_recover.preview(
+            original.with_suffix(""), binary_sha256, destination=original,
+            guard=request.guard, cache=request.api.cache,
+        )
+        require(proposal.method == "observed", "use the separate SWT6 recovery workflow")
+        p = proposal.mapped
+        require(base == p.artifact or (base is None and not request.commit),
+                "supply the reviewed source map artifact")
+        require(not request.commit or binary_sha256 == p.binary.digest,
+                "supply the reviewed source binary SHA-256")
+    else:
+        require(binary_sha256 is None, "supply binary_sha256 only for combined recovery")
+        raw = io.read(original, fmt.MAX_MAP)
+        require(fmt.sha(raw) == base, "unexpected source artifact")
+        require(raw.startswith(recover_record.MAGIC), "use variant and edit for an SWT6 pair")
+        p = recover_record.load(original, raw, request.guard, cache=request.api.cache, input_snapshot=True)
+    dest = companion(path, p._facts["suffix"])
     require(sibling(dest)[0] == path and not io._exists(dest), "use a fresh matching binary name")
     mode = p.binary.path.lstat().st_mode
     require(not mode & (stat.S_ISUID | stat.S_ISGID), "privileged files are not supported")
@@ -176,7 +220,7 @@ def preview(request, source, base, changes):
     # A header or a name can change. Observe the new bytes independently.
     # Never transplant descriptions from a different digest.
     data = Overlay(p.binary, replacements)
-    result = recover_record.create(data, p.values["suffix"])
+    result = recover_record.create(data, p.values["suffix"], cache=request.api.cache)
     sidecar = recover_record._encode(dict(result.values, annotations=labels))
     p.binary.check()
     return Copy(p, original, path, data, sidecar, changed, labels)

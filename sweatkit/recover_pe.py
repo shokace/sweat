@@ -1,14 +1,35 @@
-"""Describe PE file bytes using only headers, named exports and COFF records."""
+"""Describe PE layout and optional metadata from file-backed bytes."""
 
 from itertools import islice
-from typing import NamedTuple, Optional
+from typing import NamedTuple, Optional, Union
 
-from .recover_file import unpack_fields
+from .recover_file import Window, unpack_fields
 
 
 _PE32 = {0x14C: "x86", 0x1C0: "arm", 0x1C2: "arm", 0x1C4: "arm"}
 _PE64 = {0x8664: "x86_64", 0xAA64: "arm64", 0x200: "ia64", 0xA641: "arm64ec"}
+_FILE_SYSTEM = 0x1000
+_FILE_DLL = 0x2000
 _EXECUTE = 0x20000000
+_COM_DESCRIPTOR = 14
+_MAX_CLI_STREAMS = 64
+_SUBSYSTEMS = {
+    1: "Native",
+    2: "Windows GUI",
+    3: "Windows console",
+    5: "OS/2 console",
+    7: "POSIX console",
+    8: "Native Windows",
+    9: "Windows CE GUI",
+    10: "EFI application",
+    11: "EFI boot service driver",
+    12: "EFI runtime driver",
+    13: "EFI ROM",
+    14: "Xbox",
+    16: "Windows boot application",
+    17: "Xbox code catalog",
+}
+_APPLICATION_SUBSYSTEMS = (2, 3, 5, 7, 9, 10, 14, 16)
 # Bound work and output separately for each optional symbol source.
 _MAX_RECORDS = 65536
 _MAX_SYMBOLS = 4096
@@ -163,19 +184,78 @@ def _overlaps(spans):
     return any(a[1] > b[0] for a, b in zip(ordered, ordered[1:]))
 
 
-def describe(data: bytes) -> Optional[dict]:
+def _has_cli_metadata(data, sections, directory):
+    """Check the COR20 header and metadata root without decoding stream bodies."""
+    rva, size = unpack_fields("<II", data, directory)
+    if size != 72:  # IMAGE_COR20_HEADER
+        return False
+    cor = _mapped(sections, rva, size)
+    if not cor:
+        return False
+    cb, metadata, length = unpack_fields("<I4xII", data, cor[0])
+    root = _mapped(sections, metadata, length)
+    if cb != size or not root or length < 20:
+        return False
+    if metadata < rva + size and rva < metadata + length:
+        return False
+
+    # The version length includes the terminator and padding to four bytes.
+    start = root[0]
+    signature, reserved, version_size = unpack_fields("<4s4xII", data, start)
+    if (
+        signature != b"BSJB" or reserved or version_size % 4
+        or not 4 <= version_size <= min(_MAX_NAME, length - 20)
+    ):
+        return False
+    version = data[start + 16:start + 16 + version_size]
+    text, terminator, padding = version.partition(b"\0")
+    if not text or not terminator or any(padding):
+        return False
+    flags, count = unpack_fields("<HH", data, start + 16 + version_size)
+    if flags or not 1 <= count <= _MAX_CLI_STREAMS:
+        return False
+
+    # Each stream has a root-relative span and a padded, terminated ASCII name.
+    pos = 20 + version_size
+    spans, names = [], set()
+    for _ in range(count):
+        if pos + 12 > length:
+            return False
+        offset, size = unpack_fields("<II", data, start + pos)
+        raw = data[start + pos + 8:start + min(pos + 40, length)]
+        name = _name(raw)
+        if (
+            not name or b"\0" not in raw or name in names
+            or offset % 4 or offset + size > length
+        ):
+            return False
+        names.add(name)
+        pos += 8 + ((len(name) + 4) & ~3)
+        if size:
+            spans.append((offset, offset + size))
+    return bool(spans) and not _overlaps([(0, pos), *spans])
+
+
+def describe(
+    data: Union[bytes, Window], *, layout_only=False, identity=None
+) -> Optional[dict]:
     """Return file coordinates for a PE image, or None for an invalid layout.
 
     Missing or damaged optional symbol tables do not invalidate section data.
     Raw sections include file padding. Only bytes backed in both the file and
     the virtual section can supply an entry point or symbol address.
+
+    layout_only omits exports, imports and COFF records. A supplied identity
+    dict receives kind, bits, subsystem and subsystem_id after layout validation.
+    Only a validated CLI metadata root adds cli_metadata=True. Its absence
+    says nothing about which runtime the image uses.
     """
     if len(data) < 64 or not data.startswith(b"MZ"):
         return None
     (pe,) = unpack_fields("<I", data, 60)
     if not 64 <= pe <= len(data) - 24:
         return None
-    sig, cpu, n, _, symbols, count, size, flags = unpack_fields(
+    sig, cpu, n, _, symbols, count, size, characteristics = unpack_fields(
         "<4sHHIIIHH", data, pe
     )
     header = pe + 24
@@ -183,7 +263,7 @@ def describe(data: bytes) -> Optional[dict]:
     if (
         sig != b"PE\0\0"
         or not 1 <= n <= 96
-        or not flags & 2
+        or not characteristics & 2
         or size < 96
         or table + 40 * n > len(data)
     ):
@@ -237,14 +317,39 @@ def describe(data: bytes) -> Optional[dict]:
         return None
     thumb = cpu in (0x1C2, 0x1C4)
     location = _mapped(sections, entry, thumb=thumb)
-    if dirs:
-        rva, length = unpack_fields("<II", data, header + fixed)
-        rows.extend(islice(_exports(data, sections, rva, length, thumb), _MAX_SYMBOLS))
-    if dirs > 1:
-        rva, length = unpack_fields("<II", data, header + fixed + 8)
-        rows.extend(_libraries(data, sections, rva, length))
-    raw_end = max(end for _, end in raw_spans)
-    rows.extend(islice(_coff(data, sections, symbols, count, raw_end), _MAX_SYMBOLS))
+    if not layout_only:
+        if dirs:
+            rva, length = unpack_fields("<II", data, header + fixed)
+            exports = _exports(data, sections, rva, length, thumb)
+            rows.extend(islice(exports, _MAX_SYMBOLS))
+        if dirs > 1:
+            rva, length = unpack_fields("<II", data, header + fixed + 8)
+            rows.extend(_libraries(data, sections, rva, length))
+        raw_end = max(end for _, end in raw_spans)
+        rows.extend(islice(_coff(data, sections, symbols, count, raw_end), _MAX_SYMBOLS))
+    if identity is not None:
+        (subsystem,) = unpack_fields("<H", data, header + 68)
+        # IMAGE_FILE_EXECUTABLE_IMAGE is also set on DLLs and system images.
+        kind = "image"
+        if characteristics & _FILE_DLL:
+            kind = "dll"
+        elif (
+            not characteristics & _FILE_SYSTEM
+            and subsystem in _APPLICATION_SUBSYSTEMS
+            and location and location[2] & _EXECUTE
+        ):
+            kind = "executable"
+        cli = dirs > _COM_DESCRIPTOR and _has_cli_metadata(
+            data, sections, header + fixed + _COM_DESCRIPTOR * 8
+        )
+        identity.update(
+            kind=kind, bits=32 if magic == 0x10B else 64,
+            subsystem=_SUBSYSTEMS.get(subsystem, "Unknown"), subsystem_id=subsystem,
+        )
+        if cli:
+            identity["cli_metadata"] = True
+        else:
+            identity.pop("cli_metadata", None)
     return {
         "format": "PE",
         "architecture": arch,

@@ -81,6 +81,8 @@ class Workspace:
         check(stat.S_ISDIR(self.identity.st_mode), "expected an existing workspace")
         self.write = write
         self.drafts = {}
+        # Opt in only when an MCP connection will reuse verified observations.
+        self.cache = None
 
     def check_root(self):
         st = self.root.lstat()
@@ -100,7 +102,7 @@ class Workspace:
             raise ValueError("no such map in this workspace") from None
         # The pair reader also checks both siblings and the embedded identity.
         return pair_io.load(path, observations=observation_guard is not None,
-                            guard=observation_guard)
+                            guard=observation_guard, cache=self.cache)
 
     def expire(self):
         now = time.monotonic()

@@ -14,6 +14,14 @@ Map-only publication locks the destination, rechecks the file identity and binar
 
 On Linux, [label copies](sweatkit/recover_labels.py) independently check the ELF and only change equal-width text in a non-executable, read-only data section in a new pair. The [launch command](sweatkit/pair_launch.py) checks the requested native ELF, both SHA-256 values, the entry mapping and permissions. It replaces the CLI process using the open file descriptor. It cannot certify the file, its interpreter or any dependency. The MCP has no launch operation.
 
+## Reusing verified observations
+
+`identify` and [text search](sweatkit/recover_text.py) bind their results to the entire input. Native layout inspection skips symbol enumeration. Full recovery still enumerates supported symbols. UI markers and nearby strings are untrusted hints and never become map records automatically.
+
+An MCP connection keeps up to eight validated maps or analyses with a combined encoded size of 4 MiB. Analysis entries require a fresh source check. Entries decoded from a supplied map can only accelerate decoding those same map bytes. They cannot establish file structure. One resident input up to 8 MiB can reuse its SHA-256 after a new read compares equal byte for byte. The connection can also retain one serialized observation list and the immediately preceding label proposal. Closing it clears this state.
+
+The label operation checks observations against the file before reusing them. Only an equal-width edit in a validated, disjoint read-only ELF data section can carry that structure forward. The new file digest and annotations are computed separately. An adjacent approval can reuse the exact preview only if all arguments, names, map bytes and source bytes still match. Otherwise Sweat recomputes the proposal. Artifact digests bind content. Check the destination names separately before sending a save. A combined recovery and copy shares one rollback journal for the three new files.
+
 ## How the files match
 
 For `Probe.swt`, the [pair reader](sweatkit/pair_io.py) expects a sibling named `Probe` (Linux or macOS), `Probe.exe` (Windows) or `Probe.bin` (bare). Rename both files together.

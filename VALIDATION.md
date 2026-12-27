@@ -9,7 +9,15 @@ python3 -B sweat --version
 python3 -B -c "from sweatkit.distribution import packs; print(packs())"
 ```
 
-`packs()` checks both archive digests, 48 console and canvas startup layouts and six complete Probe pairs. Packaging preserves the [startup files](https://github.com/shokace/sweat/blob/v0.9.0/support/README.md) previously prepared with conventional tools. Probe is a stored whole image with its own entry point and no startup slot. These checks cannot establish how the bytes were originally produced or how they behave on a destination.
+`packs()` checks both archive digests, 48 console and canvas startup layouts and six complete Probe pairs. Packaging preserves the [startup files](https://github.com/shokace/sweat/blob/v0.9.1/support/README.md) previously prepared with conventional tools. Probe is a stored whole image with its own entry point and no startup slot. These checks cannot establish how the bytes were originally produced or how they behave on a destination.
+
+## Verify a source-free label edit
+
+Record the original file digest before starting. Use `sweat identify App` and `sweat text App "Hello"` on a trusted test copy. Inspect each match and the containing range. Treat aliases, toolkit names and inferred UI roles as hypotheses. [Preview and save](MCP.md#copy-a-display-label) only the intended data in a separate pair.
+
+Reopen both maps from a fresh connection. Compare the whole original and edited files, including every byte outside the approved spans and each terminator. Compare the recovered observations with a fresh analysis of the edited file. Check that added annotations describe the actual changes. A correct digest alone cannot establish that the right text was chosen.
+
+With permission to run both files, use the same clean profile and window size, repeat the same actions and inspect the output. Measure fresh startup separately from repeated work in an open connection. Report failures, exclusions and the actual coverage of any accuracy checks.
 
 ## Repeat the standalone check
 
@@ -27,7 +35,7 @@ Look for `"verified":true`, `"standalone":true`, `"exit_statuses":[42,28]` and `
 
 The suite covers malformed maps and OS layouts, guarded saves and recovery, ports, hardware observations, live approvals, timing, MCP transport and the example requests in the MCP guide and skill. Updater tests simulate downloads and self-tests. The separate [release check](RELEASE.md#verify-from-a-clean-checkout) exercises both locally packaged kits.
 
-The [0.9.0 workflow](https://github.com/shokace/sweat/blob/v0.9.0/.github/workflows/check.yml) requests Python 3.13 and checks the reported target on each of six OS/CPU combinations. Inspect the [run for the exact revision](https://github.com/shokace/sweat/actions/workflows/check.yml) and record passes, failures and skips per target. Some tests need platform-specific permissions or download metadata. To include the visible window test, set `SWEAT_WINDOW_TEST=1` before running the suite on a desktop with Tk. The workflow does not set this flag. Skips, hardware fixtures and cross-target parsing provide no evidence of execution on that destination.
+The [0.9.1 workflow](https://github.com/shokace/sweat/blob/v0.9.1/.github/workflows/check.yml) requests Python 3.13 and checks the reported target on each of six OS/CPU combinations. Inspect the [run for the exact revision](https://github.com/shokace/sweat/actions/workflows/check.yml) and record passes, failures and skips per target. Some tests need platform-specific permissions or download metadata. To include the visible window test, set `SWEAT_WINDOW_TEST=1` before running the suite on a desktop with Tk. The workflow does not set this flag. Skips, hardware fixtures and cross-target parsing provide no evidence of execution on that destination.
 
 ## Check map recovery
 

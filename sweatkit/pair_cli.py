@@ -41,6 +41,14 @@ def parser():
     ):
         command(name, helptext)
     command("abi", "show native register and OS contracts").add_argument("target")
+    q = command("identify", "inspect binary format and architecture without a map or launch")
+    q.add_argument("binary", type=Path)
+    q = command("text", "find literal text directly in a binary without requiring a map")
+    q.add_argument("binary", type=Path)
+    q.add_argument("text", help="case-sensitive literal text")
+    q.add_argument("--encoding", choices=("auto", "utf-8", "utf-16le", "utf-16be"), default="auto")
+    q.add_argument("--start", type=uint, default=0, help="file byte offset or the previous next value")
+    q.add_argument("--limit", type=uint, default=12)
     q = command("recover", "preview or save a missing .swt from a surviving file")
     q.add_argument("binary", type=Path, help="existing program file, left unchanged")
     q.add_argument("--expect", metavar="SHA256", help="reviewed binary SHA-256, required to save")
@@ -332,6 +340,15 @@ def _tune(a):
 
 def execute(a):
     cmd = a.cmd
+    if cmd == "identify":
+        from . import pair_recover
+
+        return pair_recover.search_text(a.binary)
+    if cmd == "text":
+        from . import pair_recover
+
+        return pair_recover.search_text(a.binary, a.text, encoding=a.encoding,
+                                        start=a.start, limit=a.limit)
     if cmd == "recover":
         from . import pair_recover
 

@@ -6,7 +6,7 @@ symbol rows mark one byte because neither LC_MAIN nor nlist supplies a size.
 """
 
 import struct
-from typing import Optional
+from typing import Optional, Union
 
 from .recover_file import Window, unpack_fields
 
@@ -32,6 +32,12 @@ _CPUS = {
     0x0100000C: "arm64",
     0x01000012: "ppc64",
     0x0200000C: "arm64_32",
+}
+# mach_header.filetype describes the image, independently of LC_MAIN or its host.
+_KINDS = {
+    1: "object", 2: "executable", 3: "fvmlib", 4: "core",
+    5: "preload", 6: "dylib", 7: "dylinker", 8: "bundle",
+    9: "dylib-stub", 10: "dsym", 11: "kext-bundle", 12: "fileset",
 }
 # These linkedit_data_command records describe opaque table extents.
 _LINKEDIT = {
@@ -68,7 +74,7 @@ def _row(name, offset, size, note, kind="data"):
 
 
 class _Slice:
-    def __init__(self, view, base, rows, expected_cpu=None):
+    def __init__(self, view, base, rows, expected_arch=None):
         self.view = view
         self.base = base
         self.rows = rows
@@ -79,14 +85,17 @@ class _Slice:
         layout = _THIN.get(bytes(view[:4]))
         _check(layout is not None)
         self.order, self.wide = layout
-        cpu, _, kind, count, extent = self.fields("5I", 4)
+        cpu, subtype, kind, count, extent = self.fields("5I", 4)
         _check(cpu in _CPUS and bool(cpu & 0x01000000) == self.wide)
-        _check(expected_cpu is None or expected_cpu == cpu)
+        _check(expected_arch is None or expected_arch == (cpu, subtype))
+        _check(kind in _KINDS and 0 < count <= _MAX_COMMANDS)
         self.arch = _CPUS[cpu]
-        self.prefix = self.arch + "." if expected_cpu is not None else ""
+        self.subtype = subtype
+        self.bits = 64 if self.wide else 32
+        self.kind = _KINDS[kind]
+        self.prefix = self.arch + "." if expected_arch is not None else ""
         pos = 32 if self.wide else 28
         self.header_end = pos + extent
-        _check(1 <= kind <= 12 and 0 < count <= _MAX_COMMANDS)
         _check(8 * count <= extent and self.header_end <= len(view))
         if self.prefix:
             self.add("slice", 0, len(view), "Universal Mach-O slice")
@@ -154,7 +163,7 @@ class _Slice:
             "16s" + 4 * word + "4I", pos + 8
         )
         _check(size == fixed + stride * count and len(self.sections) + count <= _MAX_SECTIONS)
-        _check(length <= mem and va + mem <= 1 << (64 if self.wide else 32))
+        _check(length <= mem and va + mem <= 1 << self.bits)
         mapped = va + (mem - length if segment_flags & 1 else 0)  # SG_HIGHVM
         segment = _name(raw)
         if length:
@@ -227,37 +236,67 @@ def _universal(view, rows, order, wide):
     _check(0 < count <= _MAX_SLICES and end <= len(view))
     rows.append(_row("fat.header", 0, end, "Universal Mach-O header and slice table"))
     slices = []
+    seen = set()
     for i in range(count):
-        cpu, _, off, size, align, *_ = unpack_fields(record, view, 8 + i * record.size)
+        cpu, subtype, off, size, align, *_ = unpack_fields(record, view, 8 + i * record.size)
+        arch = (cpu, subtype)
+        _check(arch not in seen)
+        seen.add(arch)
         _check(align < (64 if wide else 32) and off % (1 << align) == 0)
         _check(end <= off and size >= 28 and off + size <= len(view))
-        slices.append((off, size, cpu))
+        slices.append((off, size, arch))
     # Validate disjoint extents before examining any slice. Never recurse into fat files.
     slices.sort()
     for off, size, _ in slices:
         _check(off >= end)
         end = off + size
+
     def part(off, size):
         if isinstance(view, Window):
             return Window(view.read, size, view.base + off)
         return view[off:off + size]
 
-    return [_Slice(part(off, size), off, rows, cpu) for off, size, cpu in slices]
+    return [_Slice(part(off, size), off, rows, arch) for off, size, arch in slices]
 
 
-def describe(data: bytes) -> Optional[dict]:
-    """Return descriptive ranges in whole-file coordinates, or None for invalid input."""
+def _populate_identity(identity, slices, universal):
+    first = slices[0]
+    identity.update(
+        kind=first.kind if all(s.kind == first.kind for s in slices) else "mixed",
+        bits=first.bits if all(s.bits == first.bits for s in slices) else None,
+        architectures=list(dict.fromkeys(s.arch for s in slices)),
+    )
+    if universal:
+        identity["slices"] = [
+            dict(architecture=s.arch, subtype=s.subtype, kind=s.kind, bits=s.bits)
+            for s in slices
+        ]
+    else:
+        identity.pop("slices", None)  # A reused output dict may describe a previous fat file.
+
+
+def describe(data: Union[bytes, Window], *, layout_only=False, identity=None) -> Optional[dict]:
+    """Return whole-file ranges, or None for invalid input.
+
+    layout_only omits symbol labels but validates the same table extents.
+    On success, identity receives kind, bits and distinct architectures in file
+    order. Universal files also report individual slices, with "mixed" for a
+    differing overall kind and None for an inconsistent overall bit width.
+    """
     try:
         view = data if isinstance(data, Window) else memoryview(data)
         fat = _FAT.get(bytes(view[:4]))
         rows = []
         slices = _universal(view, rows, *fat) if fat else [_Slice(view, 0, rows)]
         # Give structural metadata priority. Never inspect a partial table for unique names.
-        budget = _MAX_SYMBOLS
-        for image in slices:
-            if image.symtab and image.symtab[1] <= budget and len(rows) < _MAX_RANGES:
-                budget -= image.symtab[1]
-                image.symbols()
+        if not layout_only:
+            budget = _MAX_SYMBOLS
+            for image in slices:
+                if image.symtab and image.symtab[1] <= budget and len(rows) < _MAX_RANGES:
+                    budget -= image.symtab[1]
+                    image.symbols()
+        if identity is not None:
+            _populate_identity(identity, slices, fat is not None)
         return {
             "format": "Universal Mach-O" if fat else "Mach-O",
             "architecture": "universal" if fat else slices[0].arch,

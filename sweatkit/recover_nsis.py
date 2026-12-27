@@ -78,14 +78,14 @@ def _filenames(header):
     return {pos: next(iter(group)) for pos, group in names.items() if len(group) == 1}
 
 
-def describe(data, start):
+def describe(data, start, *, layout_only=False):
     if start + 28 > len(data) or data[start + 4:start + 20] != MAGIC:
         return []
     flags, header_size, archive_size = unpack_fields("<I16xII", data, start)
     if archive_size < 32 or start + archive_size > len(data):
         return []
     rows = [_row("package", start, archive_size, "NSIS Windows installer overlay.")]
-    if not 0 < header_size <= MAX_HEADER:
+    if layout_only or not 0 < header_size <= MAX_HEADER:
         return rows
     end = start + archive_size - (0 if flags & 4 else 4)
     first = _block(data, start + 28, end)

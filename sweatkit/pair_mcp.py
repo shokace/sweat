@@ -79,6 +79,14 @@ def page(start, limit):
     bounded(limit, 1, MAX_PAGE, "limit")
 
 
+def binary_cursor(value):
+    # Large integers leave this MCP server as decimal strings to keep
+    # JavaScript clients from rounding exact file coordinates.
+    if type(value) is str and re.fullmatch(r"0|[1-9][0-9]{0,18}", value):
+        value = int(value)
+    return bounded(value, 0, (1 << 63) - 1, "start")
+
+
 def cpu_offset(p, offset, address):
     if address is not None:
         check(p.address is not None, "use a file offset with a descriptive map")
@@ -185,6 +193,8 @@ class Request(Transaction):
         self.work = MAX_WORK
         self.materializations = MAX_MATERIALIZATIONS
         self.proposal = None
+        self.previous_label = None
+        self.label_preview = None
 
     def charge(self, n):
         self.work -= n
@@ -482,18 +492,31 @@ class Request(Transaction):
 
     @operation
     def recover(self, binary, binary_sha256=None, *, target=None, load_address=None,
-                backup=None):
-        """Rebuild a missing sibling .swt without launching or changing the binary. Use alone. Search recovery."""
+                backup=None, text=None, encoding="auto", start=0, limit=12):
+        """Rebuild a missing sibling .swt. Optional text finds literal file offsets in the same snapshot. Use alone."""
         from . import pair_recover
 
         check(self.file and not self.staging and not self.token, "recover needs file and no draft")
         check(not self.commit or (self.commit != "new" and type(binary_sha256) is str),
               "save recovery with the preview digest and literal binary_sha256")
+        if text is None:
+            check(encoding == "auto" and type(start) is int and start == 0
+                  and type(limit) is int and limit == 12, "supply text with search options")
+        else:
+            from . import recover_text
+
+            start = binary_cursor(start)
+            recover_text.validate(text, encoding, start, limit)
         self.proposal = pair_recover.in_workspace(
             self, binary, binary_sha256, target, load_address, backup
         )
         self.expected = binary_sha256
-        return self.proposal.report()
+        report = self.proposal.report()
+        if text is not None:
+            report["matches"] = pair_recover.text_page(
+                self.proposal.source, text, encoding=encoding, start=start, limit=limit
+            )
+        return report
 
     @operation
     def patch_copy(self, source, base, changes):
@@ -507,13 +530,15 @@ class Request(Transaction):
         return self.proposal.report()
 
     @operation
-    def relabel(self, source, base, changes):
-        """Copy a recovered Linux ELF to a fresh file with equal-width .rodata text changes. Use alone. Search recovery."""
+    def relabel(self, source, base, changes, *, recover=False, binary_sha256=None):
+        """Copy Linux ELF labels with find/replace or byte guards. recover=true can also create the source map. Search labels."""
         from . import recover_labels
 
         check(self.file and not self.staging and not self.token, "relabel needs file and no draft")
         check(self.commit != "new", "save a label copy with the preview digest")
-        self.proposal = recover_labels.preview(self, source, base, changes)
+        self.proposal = recover_labels.preview(
+            self, source, base, changes, recover=recover, binary_sha256=binary_sha256
+        )
         self.expected = base
         return self.proposal.report()
 
@@ -522,6 +547,7 @@ class Request(Transaction):
         p = self.proposal
         response = dict(result=result, binary_sha256=p.binary_sha256)
         if not self.commit:
+            self.api.label_preview = self.label_preview
             return dict(response, status="preview", artifact="new", preview=p.artifact)
         p.save(self.expected, self.commit)
         return dict(response, status="saved", artifact=p.artifact)
@@ -781,6 +807,19 @@ class Request(Transaction):
 
 
 GUIDES = {
+    "labels": (
+        'search({"binary":"Demo","text":"Original"})',
+        "Get exact UTF-8 or UTF-16 file offsets, hex, context and possible UI clues. "
+        "Follow next as a byte offset. Hints do not prove rendering. For Linux ELF .rodata, "
+        'execute({"file":"New.swt","ops":[{"call":"relabel","args":["Demo.swt",null,'
+        '[{"name":"ui.title","find":"Original","replace":"Changed","pad":true}]],'
+        '"kw":{"recover":true}}]}). Find needs one complete terminated ASCII or aligned '
+        "UTF-16LE label. Review replacements, both map artifacts and both file digests. "
+        "To save, replace null with result.source_artifact, add result.source_sha256 as "
+        "kw.binary_sha256 and set commit to preview. This creates Demo.swt, New and New.swt. "
+        "For an existing source map supply its artifact as base and omit recover and binary_sha256. "
+        "For an ambiguous or partial match use literal offset, expect and hex instead of find and replace.",
+    ),
     "recovery": (
         'execute({"file":"Probe.swt","ops":[["recover","Probe"]]})',
         "Review the surviving file, method and preview. With --write repeat recover alone "
@@ -916,12 +955,18 @@ def tools(write):
     }
     discover = tool(
         "search",
-        "Find Sweat operations and guides. With file, use query, CPU offset or preferred address.",
+        "Find Sweat operations and guides. Use binary to identify a file, add text for exact matches without a map. "
+        "With file, use query, CPU offset or preferred address.",
         {
             "query": {"type": "string", "maxLength": 256},
-            "start": {"type": "integer", "minimum": 0},
+            "start": {"anyOf": [{"type": "integer", "minimum": 0},
+                                {"type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$"}],
+                      "description": "Row index, or a byte offset for binary text (also decimal strings)."},
             "limit": {"type": "integer", "minimum": 1, "maximum": MAX_PAGE},
             "file": filename,
+            "binary": {"type": "string", "maxLength": 128, "description": "One workspace binary name"},
+            "text": {"type": "string", "minLength": 1, "maxLength": 256},
+            "encoding": {"enum": ["auto", "utf-8", "utf-16le", "utf-16be"]},
             "offset": {"type": "integer", "minimum": 0},
             "address": {
                 "anyOf": [
@@ -962,9 +1007,13 @@ class API(Workspace):
     """One serialized connection with its own expiring in-memory previews."""
 
     def __init__(self, root, write=False):
+        from .recover_record import Cache
+
         super().__init__(root, write)
         self.lock = threading.Lock()
         self.hardware = None
+        self.cache = Cache()
+        self.label_preview = None
 
     def tools(self):
         return tools(self.write)
@@ -978,16 +1027,19 @@ class API(Workspace):
     def close(self):
         with self.lock:
             self.drafts.clear()
+            self.cache.clear()
+            self.label_preview = None
 
     def call(self, name, arguments):
         with self.lock:
+            previous, self.label_preview = self.label_preview, None
             try:
                 self.expire()
                 check(type(arguments) is dict, "tool arguments must be an object")
                 if name == "search":
                     return self._search(arguments)
                 check(name == "execute", "choose search or execute")
-                return self._execute(arguments)
+                return self._execute(arguments, previous)
             except ValueError as exc:
                 message = (
                     str(exc).replace(str(self.root), "<workspace>").replace("\x00", "")
@@ -1001,6 +1053,34 @@ class API(Workspace):
                 raise ValueError("invalid or oversized request, use search") from None
 
     def _search(self, args):
+        if "binary" in args:
+            from . import pair_recover
+            from .recover_file import sibling
+
+            check(set(args) == {"binary"} or (type(args.get("text")) is str
+                  and set(args) <= {"binary", "text", "start", "limit", "encoding"}),
+                  "use binary alone or with text and optional start, limit and encoding")
+            name = args["binary"]
+            check(type(name) is str and 0 < len(name) <= 128
+                  and "/" not in name and "\\" not in name and ":" not in name,
+                  "use a plain binary name in this workspace")
+            path = self.root / name
+            try:
+                map_path, _ = sibling(path)
+                leaf(map_path.name)
+            except ValueError:
+                raise ValueError("use a plain binary name with a valid map stem up to 124 characters") from None
+            request = Request(self, {})
+            try:
+                result = pair_recover.search_text(
+                    path, args.get("text"), encoding=args.get("encoding", "auto"),
+                    start=binary_cursor(args.get("start", 0)), limit=args.get("limit", 12),
+                    guard=request.guard, cache=self.cache,
+                )
+            except OSError:
+                raise ValueError("could not read the selected workspace binary") from None
+            request.guard()
+            return clean(result, MAX_RESULT, final=True)[0]
         if "file" not in args:
             check(
                 set(args) <= {"query", "start", "limit"}, "use query, start and limit"
@@ -1028,13 +1108,14 @@ class API(Workspace):
             {"file": args["file"], "ops": [{"call": method, "kw": kw}]}
         )
 
-    def _execute(self, args):
+    def _execute(self, args, previous=None):
         check(
             "ops" in args and set(args) <= {"ops", "file", "commit", "stage", "draft"},
             "use ops with optional file, stage, draft and commit",
         )
         ops = clean(args["ops"], batch.MAX_BATCH)[0]
         request = Request(self, args)
+        request.previous_label = previous
         if ops == [["discard"]]:
             return request.discard()
         standalone = literals(ops)

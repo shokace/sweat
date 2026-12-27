@@ -41,5 +41,15 @@
     ],
     "installer": "61a694cf1e4c54256bc294bee5d5c3f8fe1d7a71844348015dc3387666cd7d2f",
     "archive": "34a39f84c6664361aebc91ae326b5f6ff2597a87dc8d0dea2f057e94a78525a1"
+  },
+  "0.9.1": {
+    "title": "Identify a binary and find its text",
+    "changes": [
+      "Inspect file headers before mapping. Distinguish Windows executables and DLLs, inspect ELF types and see the architectures in a universal Mac file.",
+      "Search for exact UTF-8 and UTF-16 text with file offsets and surrounding bytes. Check UI clues separately against the running app.",
+      "On Linux, preview a missing map and a label edit together. One approval saves the source map and a new mapped copy. The original binary stays intact."
+    ],
+    "installer": "d46abab4f907947446ddc3e13bf4db459a897c7e28e1961f77609c909352c9c9",
+    "archive": "02a9abc0676f75b5ae86e64948b1d6f5c910e687bffac6a2d123f37fcb4acf37"
   }
 }

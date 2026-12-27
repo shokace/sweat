@@ -194,7 +194,7 @@ Require a `data` range starting at zero and ending no later than the OS entry. A
 
 ### Fixed desktop host
 
-For `console` and `canvas`, the [host reader](sweatkit/pair_host.py) checks the [pinned host bank](https://github.com/shokace/sweat/blob/v0.9.0/support/README.md) and selects the smallest slot that fits the supplied length. Slot indices 0–3 correspond to 4,096, 16,384, 65,536 and 524,288 bytes. The ZIP member is `<target>-<index>` for console or `<target>-<index>-canvas` for canvas.
+For `console` and `canvas`, the [host reader](sweatkit/pair_host.py) checks the [pinned host bank](https://github.com/shokace/sweat/blob/v0.9.1/support/README.md) and selects the smallest slot that fits the supplied length. Slot indices 0–3 correspond to 4,096, 16,384, 65,536 and 524,288 bytes. The ZIP member is `<target>-<index>` for console or `<target>-<index>-canvas` for canvas.
 
 Find the unique ASCII markers `SWT6:TEXT:SLOT!!` and `SWT6:HOST:EMPTY!` in the **blank template**. They begin the slot and descriptor respectively. Each marker is 16 bytes and the rest of each reserved area is initially zero. Both areas must end at or before the signature boundary. The final slot starts with the supplied bytes and has zero padding through its capacity, including when the supplied length is below 16. The host calls the function at the start of the slot. Only the supplied bytes need range coverage. An explicit range named `entry` is optional here.
 
@@ -211,7 +211,7 @@ The host's packed 160-byte descriptor must match the map exactly. Offsets below 
 | 72 | UTF-8 title padded with zeros to 80 bytes |
 | 152 | `u32` width followed by `u32` height |
 
-All remaining bytes before the OS signature must equal the blank template, with EOF as the boundary on Linux and Windows. The [host](https://github.com/shokace/sweat/blob/v0.9.0/host/native.c) calls the supplied function with two unsigned inputs, a buffer pointer and a length. For [canvas](https://github.com/shokace/sweat/blob/v0.9.0/host/native_canvas.h) the inputs are frame number and button mask. Row-major RGBA pixels occupy the first `4 × width × height` bytes of the memory span.
+All remaining bytes before the OS signature must equal the blank template, with EOF as the boundary on Linux and Windows. The [host](https://github.com/shokace/sweat/blob/v0.9.1/host/native.c) calls the supplied function with two unsigned inputs, a buffer pointer and a length. For [canvas](https://github.com/shokace/sweat/blob/v0.9.1/host/native_canvas.h) the inputs are frame number and button mask. Row-major RGBA pixels occupy the first `4 × width × height` bytes of the memory span.
 
 ### macOS signature handling
 
@@ -240,7 +240,7 @@ Numeric arguments must contain 1–20 ASCII digits each and have a value below 2
 
 ## Checking an implementation
 
-The [map codec](sweatkit/pair_format.py), [profile records](sweatkit/pair_profile.py) and [pair reader](sweatkit/pair.py) implement these checks. The [bundled examples](https://github.com/shokace/sweat/blob/v0.9.0/support/README.md) provide six existing pairs that can be inspected without executing them. In `support/probes-v1.zip`, read `linux-x86_64/Probe.swt` and `linux-x86_64/Probe` as a reference case.
+The [map codec](sweatkit/pair_format.py), [profile records](sweatkit/pair_profile.py) and [pair reader](sweatkit/pair.py) implement these checks. The [bundled examples](https://github.com/shokace/sweat/blob/v0.9.1/support/README.md) provide six existing pairs that can be inspected without executing them. In `support/probes-v1.zip`, read `linux-x86_64/Probe.swt` and `linux-x86_64/Probe` as a reference case.
 
 | Value | Expected result |
 | --- | --- |
@@ -253,7 +253,7 @@ The [map codec](sweatkit/pair_format.py), [profile records](sweatkit/pair_profil
 
 Range 6 (`entry`) spans native offsets `[256, 275)`. Range 9 (`math.combine`) spans `[266, 268)` at preferred address `0x40010a`. Range 11 (`result`) is a feature linking to indices 6, 9 and 10. The check `check.result` has no arguments, expects exit 42 and hashes empty stdout. Its single link is `0b 00` at map offset 1,065, pointing to `result`. The map ends there.
 
-For rejection cases, see the tests for [map records and hosts](https://github.com/shokace/sweat/blob/v0.9.0/tests/test_pair.py), [whole images](https://github.com/shokace/sweat/blob/v0.9.0/tests/test_pair_image.py) and [requirements and calibration](https://github.com/shokace/sweat/blob/v0.9.0/tests/test_pair_profile.py).
+For rejection cases, see the tests for [map records and hosts](https://github.com/shokace/sweat/blob/v0.9.1/tests/test_pair.py), [whole images](https://github.com/shokace/sweat/blob/v0.9.1/tests/test_pair_image.py) and [requirements and calibration](https://github.com/shokace/sweat/blob/v0.9.1/tests/test_pair_profile.py).
 
 ## Descriptive recovery maps
 
