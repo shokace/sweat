@@ -123,7 +123,7 @@ All application offsets start at the first supplied byte. The executable's absol
 | --- | --- |
 | `info()` | Target, project, origin, digests, preferred base and sizes |
 | `find(query,start,limit)` | Compact matches by name or note |
-| `context(name,depth=1)` | Linked ranges, consumers and up to 64 bytes per native range. Use one of name, search, offset or address. Depth is 0–4 |
+| `context(name,depth=0)` | Up to 64 bytes per native range. Use one of name, search, offset or address. Set depth to 1–4 to follow links and consumers |
 | `get(name)` | One range, feature or described check |
 | `links(name,direction,start,limit)` | Page outgoing links with `out`, range consumers with `in` or linked checks with `checks` |
 | `spec()` | Layout and counts. Pass `ranges`, `dependencies` or `checks` to page entries |

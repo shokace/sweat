@@ -110,6 +110,26 @@ class Queries(unittest.TestCase):
                 self.assertEqual(cursor, len(names))
         self.assertEqual(names, [f"probe.n{i}" for i in range(23)])
 
+    def test_exact_page_limit_includes_the_filtered_cursor_and_json_escapes(self):
+        checks = [
+            dict(self.p.spec["checks"][0], name=f"case{i}") for i in range(66)
+        ]
+        for extra in (0, 5, 6):
+            checks[64]["args"] = ['"' * 253 + ("a" if i < extra else "") for i in range(16)]
+            p = pair.create(self.p.code, dict(self.p.spec, checks=checks))
+            with self.subTest(extra=extra):
+                if extra == 6:
+                    with self.assertRaisesRegex(ValueError, "8 KiB"):
+                        select(p, "checks", fields=["args"], start=64, limit=1)
+                    continue
+                page = select(p, "checks", fields=["args"], start=64, limit=2)
+                self.assertEqual(page["items"], [{"args": checks[64]["args"]}])
+                self.assertEqual(page["next"], 65)
+                encoded = json.dumps(page, separators=(",", ":"), ensure_ascii=False).encode()
+                self.assertEqual(len(encoded), MAX_BYTES - 5 + extra)
+                tail = select(p, "checks", fields=["args"], start=page["next"])
+                self.assertEqual(tail, {"total": 66, "items": [{"args": ["5"]}], "next": None})
+
     def test_escaped_text_in_one_oversized_row_fails_without_partial_data(self):
         p = fixture(args=['"' * 256] * 16)
         with self.assertRaisesRegex(ValueError, "8 KiB"):

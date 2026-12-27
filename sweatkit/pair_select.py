@@ -51,6 +51,10 @@ def _project(row, fields):
     return out
 
 
+def _size(value):
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode())
+
+
 def select(p, table="ranges", where=None, fields=None, summary=None, start=0, limit=12, cancel=None):
     """AND the filters. Count all matches, then page in original map order.
 
@@ -89,8 +93,7 @@ def select(p, table="ranges", where=None, fields=None, summary=None, start=0, li
             require(not cancel(), "request cancelled")
 
     items, groups, total = [], {}, 0
-    # Reserve the outer object, two five-digit counters and list delimiters.
-    left = MAX_BYTES - 64
+    sizes, used = [], 0
     for index, value in enumerate(spec[table]):
         if index % 128 == 0:
             guard()
@@ -108,18 +111,25 @@ def select(p, table="ranges", where=None, fields=None, summary=None, start=0, li
         if summary == "kind":
             key = row["kind"]
             groups[key] = groups.get(key, 0) + 1
-        elif summary is None and total >= start and len(items) < limit and left > 0:
+        elif summary is None and total >= start and len(items) < limit and used < MAX_BYTES:
             out = _project(row, fields)
-            left -= len(json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode()) + 1
-            if left < 0:
-                require(items, "selected row exceeds 8 KiB, request fewer fields")
-            else:
-                items.append(out)
+            sizes.append(_size(out) + int(bool(items)))  # Include the separating comma.
+            used += sizes[-1]
+            items.append(out)
         total += 1
     guard()
     if summary == "count":
         return {"total": total}
     if summary == "kind":
         return {"total": total, "kind": dict(sorted(groups.items()))}
-    end = start + len(items)
-    return {"total": total, "items": items, "next": end if end < total else None}
+    # Only now do we know the encoded lengths of the total and continuation.
+    # Trim the tail without skipping a row or rejecting an exact fit.
+    while True:
+        end = start + len(items)
+        page = {"total": total, "items": [], "next": end if end < total else None}
+        if used + _size(page) <= MAX_BYTES:
+            page["items"] = items
+            return page
+        require(len(items) > 1, "selected row exceeds 8 KiB, request fewer fields")
+        items.pop()
+        used -= sizes.pop()
