@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import hardware as hw
+from sweatkit import hardware as hw, pair_profile
 
 
 def cache(level, kind, size, ways, sets, shared):
@@ -107,13 +107,20 @@ class Hardware(unittest.TestCase):
         self.assertEqual(data["cpu_details"]["manufacturer"], "Intel")
         self.assertEqual(data["gpus"], [])
 
+    def add_caches(self, cpu, *entries):
+        for i, fields in enumerate(entries):
+            prefix = f"sys/devices/system/cpu/cpu{cpu}/cache/index{i}/"
+            self.files.update({prefix + k: v for k, v in fields.items()})
+
     def linux_cpu(self, allowed):
         indexes = {
             Path(name).parent for name in self.files if "/cache/index" in name
         }
-        with patch.object(hw, "_read", self.read), patch.object(
-            Path, "glob", return_value=indexes
-        ):
+
+        def glob(folder, pattern):
+            return [p for p in indexes if p.parent.parent == folder and p.match(pattern)]
+
+        with patch.object(hw, "_read", self.read), patch.object(Path, "glob", glob):
             return hw._linux_cpu(self.proc, self.sysfs, allowed)
 
     def test_linux_intersects_permitted_cores_and_deduplicates_smt(self):
@@ -123,10 +130,7 @@ class Hardware(unittest.TestCase):
             f"microcode : 0x103\nflags : {flags}\nSerial : private\ncpu MHz : 4000"
             for i, flags in enumerate(["sse", "sse4_2 avx2 avx512f", "sse4_2 avx2", "avx2 sse4_2"])
         )
-        self.files.update({
-            "sys/devices/system/cpu/cpu1/cache/index0/" + k: v
-            for k, v in cache(2, "Unified", "2M", 16, 2048, "0-1,4,8-9").items()
-        })
+        self.add_caches(1, cache(2, "Unified", "2M", 16, 2048, "0-1,4,8-9"))
         data = self.linux_cpu({1, 2, 3})
         self.assertEqual(data["features"], {"sse4_2", "sse4.2", "avx2"})
         self.assertEqual(data["logical_cpus"], 3)
@@ -138,10 +142,74 @@ class Hardware(unittest.TestCase):
             level=2, type="unified", bytes=2 << 20, line_bytes=64, ways=16, sets=2048,
             shared_logical_cpus=5,
         ))
+        self.assertNotIn("cache_domains", info)
         self.assertNotIn("private", str(data))
         self.assertNotIn("4000", str(data))
         self.assertEqual(self.linux_cpu({1, 2, 7})["features"], set())
         self.assertEqual(self.linux_cpu(None)["features"], set())
+
+    def test_linux_cache_domains_follow_affinity_without_exposing_cpu_lists(self):
+        self.files["proc/cpuinfo"] = "\n\n".join(
+            f"processor : {i}\nphysical id : 0\ncore id : {i // 2}" for i in range(8)
+        )
+        for i in range(8):
+            prefix = f"sys/devices/system/cpu/cpu{i}/"
+            first = (i // 2) * 2
+            siblings = f"{first}-{first + 1}"
+            self.files[prefix + "topology/cluster_id"] = "65535"
+            self.files[prefix + "topology/cluster_cpus_list"] = siblings
+            self.add_caches(
+                i, cache(2, "Unified", "1M", 8, 2048, siblings),
+                cache(3, "Unified", "8M", 16, 8192, "0-3" if i < 4 else "4-7"),
+            )
+
+        same, split = self.linux_cpu({0, 2}), self.linux_cpu({0, 4})
+        self.assertEqual(same, self.linux_cpu({4, 6}))
+        self.assertNotEqual(
+            pair_profile.classes(same)["cpu_class"], pair_profile.classes(split)["cpu_class"]
+        )
+        self.assertEqual(same["cpu_details"]["cache_domains"], {"l2": 2, "l3": 1})
+        info = split["cpu_details"]
+        self.assertEqual(info["cache_domains"], {"l2": 2, "l3": 2})
+        self.assertEqual(info["clusters"][0]["cluster_count"], 2)
+        self.assertEqual(info["clusters"][0]["l3_bytes"], 8 << 20)
+        self.assertEqual(info["caches"], same["cpu_details"]["caches"])
+        self.assertEqual(info["caches"][1]["shared_logical_cpus"], 4)
+        self.assertNotIn("65535", json.dumps(info))
+        self.assertNotIn("0-3", json.dumps(info))
+        self.assertEqual(self.linux_cpu({0, 1})["cpu_details"]["clusters"][0]["cluster_count"], 1)
+        incomplete = self.linux_cpu({0, 8})["cpu_details"]
+        self.assertTrue(incomplete["truncated"])
+        self.assertNotIn("cache_domains", incomplete)
+
+    def test_linux_omits_unverified_domains_independently(self):
+        self.files["proc/cpuinfo"] = "\n\n".join(
+            f"processor : {i}\nphysical id : 0\ncore id : {i}" for i in range(2)
+        )
+        for i in range(2):
+            prefix = f"sys/devices/system/cpu/cpu{i}/"
+            self.files[prefix + "cpu_capacity"] = str(512 * (i + 1))
+            self.files[prefix + "topology/cluster_id"] = "65535"
+            self.add_caches(
+                i, cache(1, "Data", "32K", 8, 64, str(i)),
+                cache(1, "Instruction", "32K", 8, 64, "0-1" if i == 0 else "0,1"),
+            )
+        info = self.linux_cpu(None)["cpu_details"]
+        self.assertEqual(info["cache_domains"], {"l1d": 2, "l1i": 1})
+        self.assertTrue(all("cluster_count" not in c for c in info["clusters"]))
+        for invalid in ("", "0", "1", "1-", "1-0", "0-1,1"):
+            with self.subTest(shared=invalid):
+                self.files["sys/devices/system/cpu/cpu1/cache/index1/shared_cpu_list"] = invalid
+                info = self.linux_cpu({0, 1})["cpu_details"]
+                self.assertEqual(info["cache_domains"], {"l1d": 2})
+
+        # Do not mix a partial cluster list with numeric IDs.
+        for i in range(2):
+            prefix = f"sys/devices/system/cpu/cpu{i}/"
+            self.files[prefix + "cpu_capacity"] = "512"
+            self.files[prefix + "topology/cluster_id"] = "0"
+        self.files["sys/devices/system/cpu/cpu0/topology/cluster_cpus_list"] = "0-1"
+        self.assertNotIn("cluster_count", self.linux_cpu(None)["cpu_details"]["clusters"][0])
 
     def test_linux_arm_preserves_aliases_and_distinguishes_core_classes(self):
         self.files["proc/cpuinfo"] = "\n\n".join(

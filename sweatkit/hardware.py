@@ -283,30 +283,67 @@ def _cache_bytes(text):
         return int(value[1]) << {"": 0, "K": 10, "M": 20, "G": 30}[value[2]]
 
 
-def _shared(text):
-    count = 0
+def _cpu_ranges(text):
+    # Normalize sorted kernel CPU lists without expanding arbitrary ranges.
+    if len(text) >= 4096:  # _read may have cut off the final range.
+        return ()
+    ranges = []
     for group in text.split(","):
-        start, _, end = group.partition("-")
-        lo, hi = _number(start), _number(end or start)
-        if lo is None or hi is None or hi < lo:
+        start, sep, end = group.partition("-")
+        lo, hi = _number(start), _number(end if sep else start)
+        if lo is None or hi is None or hi < lo or (ranges and lo <= ranges[-1][1]):
+            return ()
+        if ranges and lo == ranges[-1][1] + 1:
+            lo = ranges.pop()[0]
+        ranges.append((lo, hi))
+    return tuple(ranges)
+
+
+def _domain_count(lists):
+    # Every CPU must report itself, and distinct sharing groups must be disjoint.
+    for cpu, ranges in lists.items():
+        if not any(lo <= cpu <= hi for lo, hi in ranges):
             return None
-        count += hi - lo + 1
-    return count or None
+    groups = set(lists.values())
+    spans = sorted(span for group in groups for span in group)
+    if any(a[1] >= b[0] for a, b in zip(spans, spans[1:])):
+        return None
+    return len(groups)
 
 
-def _linux_caches(folder):
+def _linux_cluster_count(group):
+    lists = {cpu: _read(folder / "topology/cluster_cpus_list") for cpu, folder, _ in group}
+    if any(lists.values()):
+        return _domain_count({cpu: _cpu_ranges(text) for cpu, text in lists.items()})
+    # Older kernels may only supply package-relative IDs. 65535 can mean unknown.
+    ids = set()
+    for _, folder, (package, _) in group:
+        cluster = _number(_read(folder / "topology/cluster_id"))
+        if package is None or cluster in (None, 65535):
+            return None
+        ids.add((package, cluster))
+    return len(ids)
+
+
+def _linux_caches(folder, sample):
     for index in sorted(folder.glob("cache/index[0-9]*"))[:8]:
-        size = _cache_bytes(_read(index / "size"))
         level = _number(_read(index / "level"))
         kind = _read(index / "type").lower()
-        if size and level and kind in ("data", "instruction", "unified"):
-            yield _present(
+        if not level or kind not in ("data", "instruction", "unified"):
+            continue
+        suffix = {"unified": "", "data": "d", "instruction": "i"}[kind]
+        shared = _cpu_ranges(_read(index / "shared_cpu_list"))
+        size = _cache_bytes(_read(index / "size")) if sample else None
+        cache = None
+        if size:
+            cache = _present(
                 level=level, type=kind, bytes=size,
                 line_bytes=_number(_read(index / "coherency_line_size")),
                 ways=_number(_read(index / "ways_of_associativity")),
                 sets=_number(_read(index / "number_of_sets")),
-                shared_logical_cpus=_shared(_read(index / "shared_cpu_list")),
+                shared_logical_cpus=sum(hi - lo + 1 for lo, hi in shared) or None,
             )
+        yield f"l{level}{suffix}", shared, cache
 
 
 def _linux_cpu(proc, sysfs, allowed):
@@ -338,30 +375,44 @@ def _linux_cpu(proc, sysfs, allowed):
             _hex_or_decimal(row.get("cpu variant")), _number(row.get("cpu revision")),
             _number(row.get("stepping")), _hex_or_decimal(row.get("microcode")),
         )
-        cluster = _number(_read(folder / "topology/cluster_id"))
-        classes[key].append((folder, (package, core), (package, cluster)))
+        classes[key].append((index, folder, (package, core)))
     complete = allowed is None or records.keys() == allowed
     if not complete:
         flags = set()  # Never assume that unseen cores share a feature.
     caches, clusters = [], []
+    sharing = defaultdict(dict)
     for key, group in list(classes.items())[:6]:
         part, model, capacity, kind, variant, revision, stepping, microcode = key
-        cores = {item[1] for item in group}
-        domains = {item[2] for item in group}
+        cores = {core for _, _, core in group}
         summary = _present(
             part=part, model=model, capacity=capacity, core_type=kind,
             variant=variant, revision=revision, stepping=stepping, microcode=microcode,
-            cluster_count=len(domains) if all(None not in d for d in domains) else None,
+            cluster_count=_linux_cluster_count(group) if complete else None,
             logical_cpus=len(group), physical_cores=len(cores) if all(
                 None not in core for core in cores
             ) else None,
         )
-        for cache in _linux_caches(group[0][0]):
-            if cache not in caches:
-                caches.append(cache)
-            suffix = {"unified": "", "data": "d", "instruction": "i"}[cache["type"]]
-            summary[f"l{cache['level']}{suffix}_bytes"] = cache["bytes"]
+        for position, (cpu, folder, _) in enumerate(group):
+            for name, shared, cache in _linux_caches(folder, sample=position == 0):
+                # Multiple entries for one CPU at the same level/type are ambiguous.
+                lists = sharing[name]
+                lists[cpu] = shared if cpu not in lists else ()
+                if not cache:
+                    continue
+                if cache not in caches:
+                    caches.append(cache)
+                summary[name + "_bytes"] = cache["bytes"]
         clusters.append(summary)
+
+    # Count domains touched by allowed CPUs across core classes, independently
+    # of the sampled cache sizes and full hardware sharing widths.
+    cache_domains = {}
+    for name, lists in sharing.items():
+        if not complete or lists.keys() != records.keys():
+            continue
+        count = _domain_count(lists)
+        if count:
+            cache_domains[name] = count
 
     def common(key):
         values = {row.get(key) for row in records.values()}
@@ -382,6 +433,7 @@ def _linux_cpu(proc, sysfs, allowed):
             "capacity" in c or "cluster_count" in c for c in clusters
         ) else [],
         caches=caches, cache_scope="one sample per core class" if caches else None,
+        cache_domains=cache_domains or None,
     )
     if len(classes) > 6 or not complete:
         details["truncated"] = True
