@@ -12,6 +12,7 @@ import json
 import os
 import queue
 import select
+import shutil
 import signal
 import stat
 import struct
@@ -127,8 +128,9 @@ def launch(path, trust):
 @contextlib.contextmanager
 def _snapshot(p, original, path):
     """Make one private executable from the reviewed in-memory bytes."""
-    with tempfile.TemporaryDirectory(prefix="sweat-local-") as directory:
-        app = Path(directory).resolve() / ("app.exe" if os.name == "nt" else "app")
+    directory = tempfile.TemporaryDirectory(prefix="sweat-local-")
+    try:
+        app = Path(directory.name).resolve() / ("app.exe" if os.name == "nt" else "app")
         with app.open("xb") as out:
             out.write(p.binary)
         if os.name != "nt":
@@ -140,6 +142,24 @@ def _snapshot(p, original, path):
             os.access(original, os.X_OK), "local application lacks execute permission"
         )
         yield app
+    finally:
+        _cleanup_snapshot(directory)
+
+
+def _cleanup_snapshot(directory):
+    # Windows can briefly lock the image even after the child has been reaped.
+    # cleanup() detaches the finalizer on its first attempt, even on failure.
+    for attempt, delay in enumerate((0.01, 0.02, 0.04, 0.08, 0.16, 0.32, None)):
+        try:
+            if attempt:
+                shutil.rmtree(directory.name)
+            else:
+                directory.cleanup()
+            return
+        except PermissionError as exc:
+            if delay is None or getattr(exc, "winerror", None) not in (5, 32, 33):
+                raise
+            time.sleep(delay)
 
 
 def _windows_job(proc):

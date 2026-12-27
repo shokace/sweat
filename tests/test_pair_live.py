@@ -4,13 +4,14 @@ import contextlib
 import hashlib
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 from sweatkit import pair
 from sweatkit import pair_live as live
@@ -38,6 +39,12 @@ EDIT = {"offset": POS, "expect": OLD, "hex": NEW}
 
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
+
+
+def windows_error(code):
+    error = PermissionError("snapshot locked")
+    error.winerror = code
+    return error
 
 
 def fixture():
@@ -240,6 +247,73 @@ class NativePreview(unittest.TestCase):
                 b"P6\n1 1\n255\n\x02\x00\x02",
             )
         self.assertFalse(snapshot.exists())
+
+    def test_close_retries_only_snapshot_removal_after_session_exit(self):
+        with (
+            patch.object(tempfile, "tempdir", str(self.path.parent)),
+            patch.object(live, "_session") as session,
+        ):
+            player = self.preview()
+        snapshot = session.call_args.args[0]
+        remove = shutil.rmtree
+        errors = (windows_error(code) for code in (5, 32, 33))
+
+        def locked(directory, **kwargs):
+            session.return_value.__exit__.assert_called_once()
+            self.assertEqual(Path(directory).resolve(), snapshot.parent)
+            error = next(errors, None)
+            if error:
+                raise error
+            remove(directory, **kwargs)
+
+        with (
+            patch.object(shutil, "rmtree", locked),
+            patch.object(live.time, "sleep") as sleep,
+        ):
+            player.close()
+        self.assertEqual(sleep.call_count, 3)
+        self.assertFalse(snapshot.parent.exists())
+        self.assertEqual(pair.load(self.path), self.p)
+
+    def test_cleanup_reports_permanent_locks_and_unrelated_errors(self):
+        for error, retries in (
+            (windows_error(5), 6),
+            (windows_error(87), 0),
+            (PermissionError("denied"), 0),
+        ):
+            with self.subTest(error=error, retries=retries):
+                # Keep the deliberately locked snapshot under the test's own root.
+                with (
+                    patch.object(tempfile, "tempdir", str(self.path.parent)),
+                    patch.object(shutil, "rmtree", side_effect=error) as remove,
+                    patch.object(live.time, "sleep") as sleep,
+                    self.assertRaises(PermissionError) as caught,
+                    live._snapshot(self.p, self.app, self.path),
+                ):
+                    pass
+                self.assertIs(caught.exception, error)
+                self.assertEqual(remove.call_count, retries + 1)
+                self.assertEqual(sleep.call_count, retries)
+                self.assertLessEqual(sum(c.args[0] for c in sleep.call_args_list), 1)
+
+    def test_snapshot_keeps_body_exception_after_cleanup_retry(self):
+        failure = windows_error(5)
+        with (
+            patch.object(tempfile, "tempdir", str(self.path.parent)),
+            patch.object(
+                shutil,
+                "rmtree",
+                wraps=shutil.rmtree,
+                side_effect=[windows_error(32), DEFAULT],
+            ),
+            patch.object(live.time, "sleep") as sleep,
+            self.assertRaises(PermissionError) as caught,
+            live._snapshot(self.p, self.app, self.path) as app,
+        ):
+            raise failure
+        self.assertIs(caught.exception, failure)
+        sleep.assert_called_once()
+        self.assertFalse(app.parent.exists())
 
     def test_approval_is_per_revision_and_state_continues(self):
         player = self.preview()
