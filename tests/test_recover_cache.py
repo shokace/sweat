@@ -119,13 +119,17 @@ class RecoveryCache(unittest.TestCase):
             with patch.object(pair_format, "MAX_MAP", len(raw) - 1):
                 self.assertRaises(ValueError, recover_record.decode, raw, self.cache)
 
-    def test_unchanged_metadata_never_replaces_rehashing(self):
+    def test_unchanged_metadata_never_replaces_content_verification(self):
         for limit in (0, len(DATA)):
             with self.subTest(limit=limit), patch.object(recover_file, "MAX_CODE", limit):
                 self.path.write_bytes(DATA)
-                original = self.record(self.cache)
-                recover_record.load(self.side, original.sidecar, None, self.cache)
-                with patch.object(pair_io, "_revision", return_value=original.binary.revision):
+                # On Windows an open handle and lstat can report different
+                # revisions. Hold both constant from the first read so that
+                # only the changed bytes can trigger the expected rejection.
+                revision = pair_io._revision(self.path.lstat())
+                with patch.object(pair_io, "_revision", return_value=revision):
+                    original = self.record(self.cache)
+                    recover_record.load(self.side, original.sidecar, None, self.cache)
                     self.path.write_bytes(b"?" * len(DATA))
                     self.assertRaisesRegex(ValueError, "content changed", recover_record.create,
                                            original.binary, ".Bin", self.cache)
