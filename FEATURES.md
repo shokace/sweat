@@ -158,7 +158,6 @@ Teams often use `.md` files to explain a project's purpose, rules and decisions 
 
 ## 16. Use the website and distribution
 
-- Watch the 32-second launch film with on-screen text, chapters, a transcript, captions and a download. The player loads on demand.
 - Follow a native recording and see what came from the binary. The public introduction explains the workflow. Technical details live separately.
 - The archived labs cover native byte changes on several CPUs, a simulated two-line display, recorded hardware results, the graph editor, two state workflows, benchmark charts, host sizes and local history. They operate on supplied examples. No browser LLM or server inference runs in them.
 - Inspect a graph's heat map, edit values or individual bits, change the structure, stage raw bytes, apply, undo, reset and export. The browser keeps temporary state separate from the downloaded program.
