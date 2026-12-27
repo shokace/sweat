@@ -229,21 +229,45 @@ def attach(winner, report, hw):
     from . import pair
 
     winner = pair.parse(winner.binary, winner.sidecar)
-    index = report["selected"]
     results = report["results"]
-    row = results[index]
+    index = fmt.number(report["selected"], len(results) - 1, "invalid selected index")
+    baseline, row = results[0], results[index]
+    local = eligibility(winner, hw)
     require(
         winner.artifact == row["artifact"]
         and fmt.sha(winner.binary) == row["binary_sha256"]
         and report["target"] == hw["target"] == winner.spec["target"]
-        and eligibility(winner, hw)["allowed"],
+        and local["allowed"],
         "winner or target changed",
     )
+    if index:
+        require(
+            winner.spec["origin"] and winner.spec["origin"] == baseline.get("artifact"),
+            "winner origin differs from baseline",
+        )
+        digest = baseline.get("binary_sha256")
+        require(
+            type(digest) is str and fmt.SHA.fullmatch(digest),
+            "invalid baseline digest",
+        )
+        require(digest != row["binary_sha256"], "identical binary cannot win")
+    for key, expected in (
+        ("project", winner.spec["project"]),
+        ("kind", winner.spec["kind"]),
+        ("cases", len(winner.spec["checks"])),
+        ("class_id", local["class_id"]),
+        ("decisive", bool(index)),
+    ):
+        value = report.get(key, expected)
+        require(
+            type(value) is type(expected) and value == expected,
+            f"inconsistent report {key}",
+        )
     cal = calibration(
         dict(
-            class_id=classes(hw)["class_id"],
+            class_id=local["class_id"],
             binary_sha256=row["binary_sha256"],
-            baseline_ns=results[0]["median_ns"],
+            baseline_ns=baseline["median_ns"],
             median_ns=row["median_ns"],
             mad_ns=row["mad_ns"],
             rounds=report["rounds"],
@@ -252,7 +276,7 @@ def attach(winner, report, hw):
             selected=index,
         )
     )
-    spec = dict(winner.spec, origin=results[0]["artifact"], calibration=cal)
+    spec = dict(winner.spec, origin=baseline["artifact"], calibration=cal)
     return pair._remap(winner, spec)
 
 

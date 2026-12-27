@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sweatkit import pair, pair_cli, pair_live, pair_mcp, pair_profile as profile
-from sweatkit import pair_format as fmt
+from sweatkit import pair_format as fmt, pair_tune
 
 HOST = dict(
     target="linux-x86_64",
@@ -44,6 +44,25 @@ def measurement(p):
         selected=0,
     )
     return profile.attach(p, report, HOST)
+
+
+def winning_challenger(p):
+    origin = fmt.sha(b"synthetic baseline map")
+    q = pair.create(p.binary, dict(p.spec, origin=origin, requires=RULES))
+    report = pair_tune._decision(
+        [[1000] * 9, [850] * 9],
+        [fmt.sha(b"synthetic baseline binary"), fmt.sha(q.binary)],
+    )
+    report["results"][0]["artifact"] = origin
+    report["results"][1]["artifact"] = q.artifact
+    report.update(
+        target=HOST["target"],
+        project=q.spec["project"],
+        kind=q.spec["kind"],
+        cases=len(q.spec["checks"]),
+        class_id=profile.classes(HOST)["class_id"],
+    )
+    return q, report
 
 
 class Requirements(unittest.TestCase):
@@ -140,13 +159,42 @@ class Requirements(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different bytes"):
             pair.parse(q.binary, bytes(invalid))
 
-    def test_selected_measurement_and_truncation(self):
+    def test_identical_binary_cannot_win(self):
         p = fixture()
         q = pair.variant(p)
-        q = pair.edit(q, [], dict(q.spec, requires=RULES))
-        results = [artifact(p), dict(artifact(q), median_ns=850, wins=9)]
+        results = [dict(artifact(p), wins=0), dict(artifact(q), median_ns=850, wins=9)]
         report = dict(results=results, target=HOST["target"], rounds=9, selected=1)
+        with self.assertRaisesRegex(ValueError, "identical binary"):
+            profile.attach(q, report, HOST)
+        kept = profile.attach(p, dict(report, selected=0), HOST)
+        self.assertEqual(kept.spec["calibration"]["selected"], 0)
+
+    def test_selected_measurement_provenance(self):
+        q, report = winning_challenger(fixture())
+        for key, value in (
+            ("selected", len(report["results"])),
+            ("project", "f" * 32),
+            ("kind", "console"),
+            ("cases", report["cases"] + 1),
+            ("class_id", "f" * 64),
+            ("decisive", False),
+        ):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                profile.attach(q, dict(report, **{key: value}), HOST)
+        baseline, row = report["results"]
+        for invalid, error in (
+            (dict(baseline, artifact="f" * 64), "origin"),
+            (dict(baseline, binary_sha256="bad"), "baseline digest"),
+        ):
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                profile.attach(q, dict(report, results=[invalid, row]), HOST)
+
+    def test_selected_measurement_and_truncation(self):
+        p = fixture()
+        q, report = winning_challenger(p)
         selected = profile.attach(q, report, HOST)
+        self.assertEqual(selected.binary, q.binary)
+        self.assertEqual(selected.spec["origin"], q.spec["origin"])
         self.assertEqual(selected.spec["calibration"]["median_ns"], 850)
         self.assertEqual(selected.spec["requires"], q.spec["requires"])
         with self.assertRaises(ValueError):
