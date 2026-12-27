@@ -20,9 +20,6 @@ jobs:
       contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    outputs:
-      archive: ${{ steps.package.outputs.archive }}
-      installer: ${{ steps.package.outputs.installer }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -54,15 +51,12 @@ jobs:
             exit 1
           fi
       - name: Reproduce the exact recorded package
-        id: package
         shell: bash
         run: |
           set -euo pipefail
           python3 -B web_release.py --output build/public --record
           git diff --exit-code -- releases.json
           test "v$(jq -r .version build/public/downloads/latest.json)" = "$GITHUB_REF_NAME"
-          echo "archive=$(jq -r .sha256 build/public/downloads/latest.json)" >> "$GITHUB_OUTPUT"
-          echo "installer=$(sha256sum build/public/install.py | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           test "$(jq -r 'keys | sort_by(split(".") | map(tonumber)) | last' releases.json)" = "${GITHUB_REF_NAME#v}"
       - name: Attach immutable files without overwriting an existing asset
         shell: bash
@@ -108,24 +102,47 @@ jobs:
               raise SystemExit("The website build request failed") from None
           print("Website build requested.")
           PY
+
+  verify:
+    # Running on main repeats only the read-only checks. Publication requires a tag.
+    needs: publish
+    if: >-
+      ${{ !cancelled() && github.repository == 'shokace/sweat' &&
+      (needs.publish.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: releases.json
+          sparse-checkout-cone-mode: false
       - name: Verify public downloads and page versions
-        env:
-          ARCHIVE: ${{ needs.package.outputs.archive }}
-          INSTALLER: ${{ needs.package.outputs.installer }}
         run: |
           python3 -IB - <<'PY'
           import hashlib, json, os, time, urllib.request
-          version = os.environ['GITHUB_REF_NAME'][1:]
+          from pathlib import Path
+          ledger = json.loads(Path('releases.json').read_bytes())
+          version = max(ledger, key=lambda v: tuple(map(int, v.split('.'))))
+          if os.environ['GITHUB_REF'] not in ('refs/heads/main', 'refs/tags/v' + version):
+              raise SystemExit("The release tag and recorded version disagree")
+          pins = ledger[version]
           def fetch(path):
               url = 'https://sweat-lang.org/' + path
-              with urllib.request.urlopen(url, timeout=15) as reply:
+              request = urllib.request.Request(url, headers={
+                  'User-Agent': 'Sweat-release-verification', 'Cache-Control': 'no-cache',
+              })
+              with urllib.request.urlopen(request, timeout=15) as reply:
                   if reply.geturl() != url or reply.status != 200:
                       raise ValueError(path)
                   return reply.read(25 * 1024 * 1024)
           for attempt in range(40):
               try:
                   doc = json.loads(fetch('downloads/latest.json'))
-                  if doc['version'] == version and doc['sha256'] == os.environ['ARCHIVE']:
+                  if doc['version'] == version and doc['sha256'] == pins['archive']:
                       digest = doc['sha256']
                       if doc['archive'] != 'sweat-' + digest[:16] + '.zip':
                           raise ValueError()
@@ -133,14 +150,14 @@ jobs:
                       if len(kit) != doc['size'] or hashlib.sha256(kit).hexdigest() != digest:
                           raise ValueError()
                       installer = fetch('install.py')
-                      if (hashlib.sha256(installer).hexdigest() != os.environ['INSTALLER'] or
+                      if (hashlib.sha256(installer).hexdigest() != pins['installer'] or
                               installer != fetch('downloads/install-' + version + '.py')):
                           raise ValueError()
                       if all(version.encode() in fetch(p) for p in ('', 'install/', 'features/', 'updates/', 'llms.txt', 'summit/')):
                           print('Verified the website and public downloads for', version)
                           break
-              except (OSError, KeyError, ValueError):
-                  pass
+              except (OSError, KeyError, ValueError) as exc:
+                  print('Verification attempt', attempt + 1, type(exc).__name__, getattr(exc, 'code', ''))
               time.sleep(10)
           else:
               raise SystemExit('Public version verification failed. Inspect the website build before retrying.')
