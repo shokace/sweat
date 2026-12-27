@@ -9,7 +9,7 @@ python3 -B sweat --version
 python3 -B -c "from sweatkit.distribution import packs; print(packs())"
 ```
 
-`packs()` checks both archive digests, 48 console and canvas startup layouts and six complete Probe pairs. Packaging preserves the [startup files](https://github.com/shokace/sweat/blob/v0.8.1/support/README.md) previously prepared with conventional tools. Probe is a stored whole image with its own entry point and no startup slot. These checks cannot establish how the bytes were originally produced or how they behave on a destination.
+`packs()` checks both archive digests, 48 console and canvas startup layouts and six complete Probe pairs. Packaging preserves the [startup files](https://github.com/shokace/sweat/blob/v0.8.2/support/README.md) previously prepared with conventional tools. Probe is a stored whole image with its own entry point and no startup slot. These checks cannot establish how the bytes were originally produced or how they behave on a destination.
 
 ## Repeat the standalone check
 
@@ -27,7 +27,7 @@ Look for `"verified":true`, `"standalone":true`, `"exit_statuses":[42,28]` and `
 
 The suite covers malformed maps and OS layouts, guarded saves and recovery, ports, hardware observations, live approvals, timing, MCP transport and the example requests in the MCP guide and skill. Updater tests simulate downloads and self-tests. The separate [release check](RELEASE.md#verify-from-a-clean-checkout) exercises both locally packaged kits.
 
-The [0.8.1 workflow](https://github.com/shokace/sweat/blob/v0.8.1/.github/workflows/check.yml) requests Python 3.13 and checks the reported target on each of six OS/CPU combinations. Inspect the [run for the exact revision](https://github.com/shokace/sweat/actions/workflows/check.yml) and record passes, failures and skips per target. Some tests need platform-specific permissions or download metadata. To include the visible window test, set `SWEAT_WINDOW_TEST=1` before running the suite on a desktop with Tk. The workflow does not set this flag. Skips, hardware fixtures and cross-target parsing provide no evidence of execution on that destination.
+The [0.8.2 workflow](https://github.com/shokace/sweat/blob/v0.8.2/.github/workflows/check.yml) requests Python 3.13 and checks the reported target on each of six OS/CPU combinations. Inspect the [run for the exact revision](https://github.com/shokace/sweat/actions/workflows/check.yml) and record passes, failures and skips per target. Some tests need platform-specific permissions or download metadata. To include the visible window test, set `SWEAT_WINDOW_TEST=1` before running the suite on a desktop with Tk. The workflow does not set this flag. Skips, hardware fixtures and cross-target parsing provide no evidence of execution on that destination.
 
 ## Make an identical control
 

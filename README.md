@@ -26,7 +26,7 @@ python3 -B sweat verify ../sweat-apps/Probe.swt
 python3 -B sweat context ../sweat-apps/Probe.swt math.combine --depth 1
 ```
 
-Expect `sweat 0.8.1 (SWT6 executable + map)`. The `--example` option copies the bundled pair for your desktop. `verify` checks integrity and layout. Its **`artifact`** is the SHA-256 of the complete map. Even editing a note changes it. `binary_sha256` identifies just the native file.
+Expect `sweat 0.8.2 (SWT6 executable + map)`. The `--example` option copies the bundled pair for your desktop. `verify` checks integrity and layout. Its **`artifact`** is the SHA-256 of the complete map. Even editing a note changes it. `binary_sha256` identifies just the native file.
 
 Find `math.combine` in the context output. Its `hex` comes from the executable. Its `links` point to `math.left` and `math.right`, which load 35 and 7. The `result` feature appears under `used_by`. The author supplies these relationships.
 
@@ -59,7 +59,7 @@ For authorized saves, add `--write` when generating the configuration and reconn
 ## Choose a layout and destination
 
 - **Whole image** accepts a complete first-party ELF64, Mach-O or PE32+ file in a [supported layout](FORMAT.md). Sweat adds no startup code. All six Probes use this mode.
-- **Console and canvas** place a native function in a [prebuilt OS startup file](https://github.com/shokace/sweat/blob/v0.8.1/support/README.md). These optional hosts were built ahead of time with conventional tools. The editor never rebuilds them.
+- **Console and canvas** place a native function in a [prebuilt OS startup file](https://github.com/shokace/sweat/blob/v0.8.2/support/README.md). These optional hosts were built ahead of time with conventional tools. The editor never rebuilds them.
 - **Bare** writes the supplied flat bytes unchanged. Check the board, boot sequence, wiring and load address. Sweat does no board discovery or flashing.
 
 Share both files and run `plan` on the destination. A `variant` starts with identical native bytes on the same target. For a different target, supply all destination bytes and explicit ranges with `port`, then test on that target. For tuning, compare reviewed variants under identical checks and [measure again](VALIDATION.md) on each machine.
