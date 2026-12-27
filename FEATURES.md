@@ -1,28 +1,70 @@
-# Sweat 0.8 capability guide
+# Sweat 0.8 capabilities and limits
 
-| Request | What to use | Limit to check |
+Start with the [Probe walkthrough](README.md). Prefix CLI commands with `sweat` and replace uppercase placeholders. Keep each `.swt` map beside its native file. Both must be regular files without extra hard links.
+
+For `HASH`, use the reviewed **`artifact`** from `verify` or `inspect`. This is the SHA-256 of the entire map. The map stores the native file's separate `binary_sha256`.
+
+## Pick a target
+
+`hardware` reports local capabilities. `targets` lists supported layouts. Check calling conventions and limits with `abi local` or, for example, `abi linux-arm64`. Register inputs and results apply to console and canvas functions. Whole images use the OS entry point in the header.
+
+| Destination | Target IDs | Companion for `App.swt` |
 | --- | --- | --- |
-| Understand a downloaded app | `inspect`, `verify`, `plan`, `context`, `read` | Both matching files are required to inspect implementation |
-| Find all uses of a feature | MCP `find`, `select`, `links`, `context`, `at` | Authors supply relationships. A complete byte map can still omit meaning |
-| Author a standalone file | `create --example` or `create --bytes` with an image layout | Whole-image mode handles restricted, linear, first-party PE32+, ELF64 and Mach-O files up to 8 MiB |
-| Author a device image | `create` with kind `bare` | Raw bytes up to 8 MiB. No bootloader, flashing, electrical discovery or device access |
-| Use an existing OS console or canvas | `create` with kind `console` or `canvas` | 512 KiB application slot, 8 MiB buffer. Fixed, previously prepared startup files |
-| Edit instructions or data | `patch` or MCP `edit` and `map` | Exact matching old spans. Check boundary, references, calling convention and expected behavior |
-| Change length or layout | `revise` | Supply every resulting byte and range. No automatic relocation |
-| Create a local candidate | `variant` | Pins the same-target source. Use a fresh name and preserve both originals |
-| Move between targets | `port`, `compare` | The model supplies all destination bytes. Differences in dependencies, features and tests require review |
-| Check behavior | `test --trust` | Requires a reviewed, executable local pair and explicit output expectations |
-| Change a running canvas | `live --trust` | Each revision needs a new, explicit artifact approval. The supervisor carries compatible buffer state to a fresh native process |
-| Compare performance | `tune` with one `--trust` per input | Measures end-to-end checked trials. A weak result retains the baseline |
-| Automate an authoring session | `mcp` or one-shot `direct` | Two stdio tools, bounded transactions, explicit saves. Native execution stays outside the MCP |
-| Update the editor | `update --check`, `update --expect HASH`, `update --rollback` | Switching versions requires a managed install. Source installs are maintained separately |
+| Linux · ELF64 | `linux-x86_64`, `linux-arm64` | `App` |
+| macOS · Mach-O | `macos-x86_64`, `macos-arm64` | `App` |
+| Windows · PE32+ | `windows-x86_64`, `windows-arm64` | `App.exe` |
+| Bare · flat bytes | `thumbv7m`, `rv32im`, `xtensa`, `aarch64`, `x86_64` | `App.bin` |
 
-## Targets
+Run `plan App.swt` on the destination to check the target and declared hardware requirements. `plan App.swt --target linux-arm64` compares contracts without probing that machine. Check dependencies separately. A profile cannot identify a physical unit or manufacturing lot, detect hidden defects or establish performance.
 
-- Desktop images and fixed hosts cover macOS, Linux and Windows on x86-64 and ARM64. For an exact ABI use `sweat abi TARGET`. For available contracts use `sweat targets`. A target listed here is a supported file layout. Native results must be verified separately.
-- Raw labels are `thumbv7m`, `rv32im`, `xtensa`, `aarch64` and `x86_64`. A label alone cannot determine a board, peripheral register layout, driver ABI, flash layout or interrupt table.
-- Author OS and device interactions directly as native instructions. Device drivers, networking, frameworks, GPU pipelines, web clients and new platform support require their own implementations. This kit does not include a general UI library, cross-platform driver generator, full system emulator or translator for arbitrary third-party apps.
+## Choose what to supply
 
-## Keep existing programs safe
+`create App.swt --example` copies the local desktop Probe. Add `--target ID` for another desktop.
 
-SWT6 requires a native executable plus a separate binary map. Preserve legacy projects in their original format. Existing binaries may run independently as before. Older files are never silently migrated, rewritten or deleted. The historical framework at [95feb0f](https://github.com/shokace/sweat/tree/95feb0f5c3187669dbdd5efb3b93c105c9a9bc3a) documents the previous format and capabilities. The active editor deliberately excludes its instruction language and build tools.
+For your own bytes use `create App.swt --bytes FILE --spec -` with JSON map fields on stdin. You can replace `--bytes FILE` with `--hex HEX`. The CLI defaults to the local target and infers `console` for desktops or `bare` for devices. Set `kind` explicitly for an image or canvas.
+
+| Kind | Supplied bytes and limits |
+| --- | --- |
+| `image` | Complete first-party desktop file up to 8 MiB. Requires the SWT6 image marker, a linear file-backed layout and explicit whole-file ranges including header data and a function named `entry` at the OS entry. |
+| `console` | Native function in a fixed startup file. Sweat selects the smallest fitting slot of 4, 16, 64 or 512 KiB. Buffer `span` up to 8 MiB. |
+| `canvas` | Same slot and buffer limits. Each dimension (`width`, `height`) is 1–4,096. The first `4 × width × height` bytes of `span` hold RGBA pixels. |
+| `bare` | Up to 8 MiB exactly as supplied. Verify `load_address`, vectors, peripherals and wiring for the board. No added bootloader, board probing, device access or flashing. |
+
+[Map ranges](FORMAT.md) must cover every supplied byte. The 16 MiB map limit allows up to 65,535 ranges and 4,096 checks. Review the author's explanations independently.
+
+For macOS whole images, supply the signed file and map its signature as data. Placing a macOS host function or patching macOS executable bytes requires a Mac for signing. Elsewhere `verify` reports `unchecked-on-this-host` for the Mac signature.
+
+## Inspect and edit without launching the app
+
+| Command | What to check |
+| --- | --- |
+| `inspect App.swt --spec` | Read all map fields. `inspect App.swt --map-only` reads unverified metadata even without the companion. |
+| `verify App.swt --expect HASH` | Compare with an independently trusted artifact when available. Verification covers integrity and layout. |
+| `context App.swt NAME --depth 1` | Follow declared links and consumers to depth 0–4. MCP `find`, `select` and `at` locate ranges. Use `links` to page through references and associated checks. |
+| `read App.swt --offset 0 --size 32` | Request 1–4,096 bytes. Offset zero is the first supplied byte. Alternatives are `--file-offset` and a preferred `--address` before relocation. |
+| `patch App.swt --base HASH --offset N --expect OLD --hex NEW --preview` | Supply exact old and new hex of equal length. Batched spans must be disjoint. Check instruction boundaries and references. Use `--spec` for a complete revised description. Omitting `--preview` saves the patch. |
+| `revise App.swt --base HASH --bytes FILE --spec -` | Replace all bytes and supply explicit ranges. Project, origin, target and kind stay fixed. For a canvas, repeat `width`, `height` and `span`. Omitted optional fields reset to defaults. Adjust branches and addresses yourself. |
+| `variant App.swt Copy.swt --source HASH` | Start a new same-target pair with identical native bytes. Its map records the source artifact. |
+| `port App.swt Port.swt --source HASH --bytes FILE --spec -` | Supply a different target, complete destination bytes and explicit ranges. Both variants and ports require fresh names and retain the project ID. |
+| `diff App.swt Copy.swt` | Review changed byte spans and whether the descriptions differ. |
+| `compare App.swt Port.swt --source HASH` | Review origin, features, requirements, checks and dependencies. Test behavior separately on the destination. |
+
+Platform APIs, networking, GPU pipelines and new targets require their own implementations. Sweat includes no general UI library, driver generator, system emulator or automatic translator for arbitrary apps.
+
+## Run only trusted local code
+
+**These commands run native software with your privileges.** Review both files first. Sweat checks the local desktop target, declared hardware requirements, execute permission and exact artifact. It rejects macOS quarantine or Windows download markers on either file. A direct OS launch bypasses Sweat's checks.
+
+- `test App.swt --trust HASH` compares exit status and stdout SHA-256 for 1–32 checks. Select one with `--case NAME`. Image checks take no arguments, console checks take up to two unsigned 64-bit decimal inputs and canvas checks take `--frame N` with N from 1 to 100,000.
+- `live App.swt --trust HASH` supports console and canvas. A visible canvas needs Tk and a desktop. Use `--headless --frames 60` for a bounded run. Enter each reviewed replacement artifact on its own line or type `quit`. Changed native bytes run in a new process with compatible buffer state. Incompatible layouts require a restart.
+- `tune App.swt Copy.swt --trust HASH --trust COPY_HASH` compares a baseline with 1–5 direct variants. Supply one artifact per path in order. Retain the baseline feature names and match its 1–8 checks by name, arguments and expectations. Sweat checks every trial over one warmup and 5–31 interleaved measured rounds, including process startup. Weak evidence selects the baseline. Optional `--save Choice.swt` creates a new pair with [measurement evidence](VALIDATION.md).
+
+## Automate and maintain
+
+`mcp --root DIR --config` prints a configuration for **search** and **execute** in an existing dedicated folder. For optional Python import isolation, run `mcp --setup` separately first. Regenerate settings and reconnect when changing environments. Preview changes with `edit` and `map`. Saves require `--write` and a `commit` of `new` or the original saved artifact.
+
+`direct --root DIR --file App.swt` reads one operations array from stdin. Its save flags are `--write --commit new` or `--write --commit HASH`. Neither interface launches the app. See the [MCP guide](MCP.md) for batch limits and draft handling.
+
+`update --check` contacts the release site. Only a managed install can apply a newer release with `update --expect ARCHIVE_SHA256` or switch back with `update --rollback` when an intact, compatible previous kit exists. Both actions run a native self-test before switching. After a source reinstall, regenerate the MCP configuration and reconnect. [Release guide](RELEASE.md)
+
+Keep SWT4 and SWT5 projects with the [0.7.1 kit](https://github.com/shokace/sweat/tree/95feb0f5c3187669dbdd5efb3b93c105c9a9bc3a) in a separate directory. The SWT6 editor cannot open or migrate those single-file projects.

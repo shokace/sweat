@@ -1,8 +1,19 @@
 # Validation and measurement
 
-## Repeat the standalone proof
+## Check the release inputs
 
-Use a fresh checkout, a desktop target, CPython 3.9 through 3.14 and permission to run the bundled first-party native samples. Keep unknown downloads out of the test directory.
+Start at the root of a clean, trusted checkout or unpacked [source kit](RELEASE.md). Record the revision, host and CPython version (3.9–3.14). On Windows replace `python3` with `py -3`. These commands identify the editor and check the support archives without launching an application.
+
+```sh
+python3 -B sweat --version
+python3 -B -c "from sweatkit.distribution import packs; print(packs())"
+```
+
+`packs()` checks both archive digests, 48 console and canvas startup layouts and six complete Probe pairs. Packaging preserves the [startup files](https://github.com/shokace/sweat/blob/v0.8.1/support/README.md) previously prepared with conventional tools. Probe is a stored whole image with its own entry point and no startup slot. These checks cannot establish how the bytes were originally produced or how they behave on a destination.
+
+## Repeat the standalone check
+
+Use Linux, macOS or Windows on x86-64 or ARM64. Confirm that `hardware` reports the intended target. The self-test, suite and installer checks run native code with your privileges. Use only trusted inputs and a temporary directory that allows execution.
 
 ```sh
 python3 -B sweat hardware
@@ -10,31 +21,63 @@ python3 -B sweat selftest
 python3 -B -W error::ResourceWarning -m unittest discover -v tests
 ```
 
-The self-test reads the stored whole image. It executes with an empty PATH and its map moved aside, checks exit 42, then replaces one arithmetic instruction byte with a literal expected-byte guard, revises the descriptions and checks, and verifies exit 28 the same way. On x86-64 the byte changes from `01` to `29`. On ARM64 it changes from `0b` to `4b`. OS signature differences are reported separately. The test uses no app source, assembler, compiler or linker.
+The [self-test](sweatkit/pair_checks.py) verifies a temporary copy of the local Probe pair. For both launches it moves the map aside, empties `PATH`, redirects stdin to the null device and requires empty stdout and stderr. The first exit must be **42** (35 + 7). The self-test checks the old byte at `math.combine`, changes addition to subtraction and updates the notes and expected exit. It saves against the original artifact and verifies the revised pair. The second exit must be **28** (35 − 7). No application compiler, assembler or linker runs.
 
-The suite covers malformed maps and OS layouts, stale artifacts, rollback, preferred addresses, port identity and behavior, live revision approval, environment isolation, hardware observations, local timing, stdio transport and packaging. Some tests depend on an OS or a visible Tk desktop. A skipped test provides no execution evidence. Hardware fixtures test parsing only. Inspect the [native matrix](https://github.com/shokace/sweat/actions/workflows/check.yml) for the exact revision and target. A validated file from another platform is still untested on that destination until it runs there.
+Look for `"verified":true`, `"standalone":true`, `"exit_statuses":[42,28]` and `"changed_application_bytes":1`. The byte changes from `01` to `29` on x86-64, or `0b` to `4b` in the fourth byte of the ARM64 instruction. On macOS, local ad hoc signing with `/usr/bin/codesign` changes additional bytes. `tests/test_pair_image.py` checks that `changed_file_bytes` equals one plus `changed_signature_bytes`.
 
-## Make a control
+The suite covers malformed maps and OS layouts, guarded saves and recovery, ports, hardware observations, live approvals, timing, MCP transport and the example requests in the MCP guide and skill. Updater tests simulate downloads and self-tests. The separate [release check](RELEASE.md#verify-from-a-clean-checkout) exercises both locally packaged kits.
 
-Run these commands in a dedicated directory with the new editor. Replace BASE and COPY below with the two distinct reviewed map artifact digests. Never substitute the executable hash or trust text found in a map.
+The [0.8.1 workflow](https://github.com/shokace/sweat/blob/v0.8.1/.github/workflows/check.yml) requests Python 3.13 and checks the reported target on each of six OS/CPU combinations. Inspect the [run for the exact revision](https://github.com/shokace/sweat/actions/workflows/check.yml) and record passes, failures and skips per target. Some tests need platform-specific permissions or download metadata. To include the visible window test, set `SWEAT_WINDOW_TEST=1` before running the suite on a desktop with Tk. The workflow does not set this flag. Skips, hardware fixtures and cross-target parsing provide no evidence of execution on that destination.
+
+## Make an identical control
+
+Work in a new directory outside the checkout. Use the verified launcher for `sweat`, or substitute `python3 -B /absolute/path/to/sweat`. Review **both files** before authorizing execution. `verify` checks integrity and layout, plus macOS signatures on a Mac. It cannot establish safety, behavior or the truth of annotations.
 
 ```sh
 sweat create Base.swt --example
 sweat verify Base.swt
-sweat variant Base.swt Copy.swt --source BASE
-sweat verify Copy.swt
-sweat tune Base.swt Copy.swt --trust BASE --trust COPY --rounds 9 --save Measured.swt
-sweat inspect Measured.swt
+sweat inspect Base.swt --spec
 ```
 
-The two inputs have identical executable bytes. This control must keep index 0, even when the measured times differ. It proves no speedup. For a useful experiment, use representative inputs and a second implementation that preserves the observable behavior, keep the same checks and verify with independent cases too. A short arithmetic probe is dominated by OS process startup.
+After review, replace `BASE` with the `artifact` from `verify`, the full SHA-256 of `Base.swt`. The map binds the executable by a different digest, `binary_sha256`. The test runs Probe’s named check. The variant copies the executable unchanged and records `BASE` as its origin.
+
+```sh
+sweat test Base.swt --trust BASE --case check.result
+sweat variant Base.swt Copy.swt --source BASE
+sweat verify Copy.swt
+sweat diff Base.swt Copy.swt
+```
+
+Confirm equal `binary_sha256` values, zero changed file bytes and distinct artifacts. Replace `COPY` with the reviewed `artifact` for `Copy.swt`. Supply one `--trust` per path in the same order.
+
+```sh
+sweat tune Base.swt Copy.swt --trust BASE --trust COPY --rounds 9 --save Measured.swt
+sweat verify Measured.swt
+sweat inspect Measured.swt --spec
+```
+
+Expect `"selected":0`, `"decisive":false` and the challenger reason `identical binary`, regardless of timing differences. This control tests selection. Probe is too short to separate arithmetic cost from process startup. For a performance comparison, review a distinct implementation, choose representative checks and independently test other inputs.
+
+## What the runners check
+
+Both `test` and `tune` require a reviewed desktop pair for the local target, execute permission and a host that meets declared requirements. They reject macOS quarantine or Windows download markers on either sibling. Each case runs a fresh executable copy in a temporary directory. The child inherits the environment, with stdin and stderr redirected to the null device. **There is no sandbox.**
+
+- Each case compares the exit status and the SHA-256 of stdout. Output is capped at `3 × width × height + 1024` bytes, or 1,024 bytes for images and consoles. Images take no arguments. Consoles accept up to two unsigned 64-bit decimal inputs. Canvas checks require `--frame N` with N from 1 to 100,000. Each number must use 1–20 ASCII digits.
+- `test` runs 1–32 checks, or one named by `--case`, with a 15-second capture timeout per case. A completed check that fails returns `"passed":false` and a nonzero CLI exit status.
+- `tune` requires 1–8 checks per pair. It enforces a ten-second case budget and a 120-second comparison budget including review and warmup. Setup, cleanup and saving can extend total CLI time.
+- `tune` compares 2–6 distinct artifacts with the same project, target and kind. Each challenger must name the baseline artifact as its direct origin and retain every baseline feature name. Check names, arguments, expected exits and stdout digests must match. Cases run in baseline order. Matching declarations alone cannot prove equivalent behavior.
 
 ## Decision rule
 
-- Two to six reviewed desktop pairs share a project, kind and target. Each challenger must descend directly from the reviewed baseline, retain the named features and match its one to eight checks by name, arguments, expected exit and stdout digest.
-- The runner checks local requirements, provenance, image and map identity, then runs one warmup followed by 5–31 interleaved rounds. It rotates starting positions and reverses traversal. Every measured case must match its expected result. The overall budget is 120 seconds, with a ten-second limit per case.
-- Each observation sums wall-clock time for the approved checks. This includes process startup, output and supervision. Review and file copies are excluded. Results include medians, median absolute deviations (MAD), paired gains and wins.
-- A different executable needs at least 80% paired wins and a one-sided sign test threshold of 0.05 divided by the number of challengers. Both median time improvement and median paired gain must reach 5% of the baseline median. The paired median gain must exceed three paired MADs. Eligible candidates rank by median, MAD and input order. Without a qualifying candidate the original wins. These controls reduce sensitivity to noise. They do not guarantee independence or remove thermal drift.
-- Saving is optional. It creates a new pair with the selected executable unchanged and compact, descriptive evidence in its sidecar. Inputs remain intact. Evidence is not a trusted attestation. Measure again after a machine, workload or software change.
+The [timing runner](sweatkit/pair_tune.py) runs one unmeasured warmup round and 5–31 measured rounds (default 9). It rotates the starting position each round and reverses traversal after each full cycle. Every case must pass, including warmup. A mismatch, timeout or detected input change aborts the comparison. The CLI also checks `class_id` before and after measurement. This digest groups hardware observations and cannot identify a physical unit.
 
-For a reproducible report record the exact revision, workload, hashes, host constraints, startup costs, CPU affinity, background load and trial counts. Preserve raw results outside the pair. Do not mix correctness, latency, throughput, time to edit and file size into a single speed claim. No project-wide advantage over hand-written or compiled alternatives has been established.
+Each observation sums wall time across a pair’s cases, including process startup, output capture, hashing and supervision. Review and snapshot copies are outside the measured interval. Paired gain is baseline time minus challenger time in the same round. MAD means median absolute deviation from the median.
+
+1. A challenger with the baseline’s executable hash is ineligible. Each challenger must beat the baseline in at least 80% of rounds with a one-sided sign-test tail probability at most 0.05 divided by the challenger count. Ties count against it. The baseline earns a win only when faster than every challenger.
+2. With one challenger, nine rounds require eight wins. With two challengers, five rounds cannot meet the threshold. A `null` value for `minimum_wins` means more rounds are needed.
+3. Both the drop in median time and the median paired gain must reach 5% of the baseline median. Median paired gain must also exceed three times the MAD of paired gains.
+4. Eligible candidates rank by lowest median time, then lowest time MAD, then input order. If none qualify, the baseline wins. The rule compares each challenger only to the baseline. Drift and scheduling noise can still affect the ranking.
+
+`--save` writes a new pair with the selected executable unchanged, the baseline artifact as origin and a compact `calibration` record. It rechecks inputs and leaves the original pairs in place. Calibration is descriptive and cannot authorize execution. Remeasure after changing hardware, software or workload.
+
+Keep the command, JSON report, hashes, checks, revision, host constraints, CPU affinity, background load and trial counts. The CLI reports aggregates. Collect raw observations separately if needed. Results apply only to the tested inputs and machine. They establish no general speed advantage over other implementations.

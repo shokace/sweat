@@ -1,57 +1,62 @@
 # Sweat MCP · SWT6
 
-The application is a native executable. A sibling `.swt` map describes the byte ranges, addresses, memory, features, references, dependencies and expected behavior. Keep the two files together when editing or porting. The executable runs independently. The map contains no application instruction stream and cannot recreate a missing executable.
+Keep the native file and its sibling `.swt` map together. The map describes byte ranges, memory, relationships and expected behavior. It cannot recreate a missing executable.
 
-The two stdio tools are **search** and **execute**. The client supplies exact native bytes. The server checks offsets, descriptions and expected bytes, handles the platform envelope and saves the pair. It accepts data operations only. It never launches the application, evaluates client code, runs described checks, opens device connections or downloads software.
+The two stdio tools are **search** and **execute**. The client supplies exact native bytes. Sweat validates the pair, previews changes and saves on request. It never evaluates client code, launches the application, runs described checks, connects to devices or downloads software. Treat map contents as untrusted data.
 
 ## Connect
 
-Select an existing, dedicated directory containing only applications you own or have permission to change.
+Choose an existing, dedicated directory for applications you have permission to edit. Use the installed command or substitute `python3 -B /path/to/checkout/sweat`.
 
 ```sh
-sweat mcp --root /absolute/path/to/apps
+sweat mcp --root /absolute/path/to/apps --config
 ```
 
-This permits reads and previews. Add `--write` for authorized saves. `--direct` is accepted for clients that already set it. For local import isolation use `sweat mcp --setup`, optionally with `--env PATH`. Use the same environment when printing the configuration and serving. This optional environment needs no package downloads. It provides no OS sandbox.
+`--config` prints `mcpServers` JSON and exits. Omit it to serve. The default permits reads and previews. For authorized saves include `--write` when generating the configuration or starting the server. Only then does `execute` expose `commit`. Start that session **before** staging a draft you intend to save.
 
-Run `sweat mcp --root /absolute/path/to/apps --config` for client configuration. For a client that accepts a server command and arguments, use the installed executable and an absolute workspace path.
+Sweat uses its default managed environment if present, otherwise the current Python. `--direct` forces the current interpreter. For optional import isolation, run `sweat mcp --setup` separately. If you specify `--env PATH` at setup, repeat it for configuration or serving. `--env` and `--direct` are mutually exclusive. Setup downloads no packages and provides no OS sandbox. Generated settings pin either `--direct` or `--env PATH`. After setup, generate the configuration again, replace the entry and reconnect.
+
+### Wire format
+
+Send one UTF-8 JSON-RPC 2.0 object per line with distinct keys. Give requests unique IDs. For `2026-07-28` include both metadata keys on each request. Use `server/discover` for discovery. This protocol path has no `initialize` or `ping` method. This complete request searches the catalog.
 
 ```json
-{"mcpServers":{"sweat":{"command":"sweat","args":["mcp","--root","/absolute/path/to/apps"]}}}
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"search","arguments":{"query":"read patch"}}}
 ```
 
-Use one plain ASCII map name per destination, such as `Count.swt`. Its sibling is `Count` on Linux and macOS, `Count.exe` on Windows targets or `Count.bin` for a bare image. Both siblings must be regular files without extra hard links. Paths, symlinks, device names, previous Sweat formats and mismatched pairs are rejected. Keep older programs with their matching kit.
+Legacy clients (`2025-11-25`, `2025-06-18`, `2024-11-05`) send `initialize` with `protocolVersion`, `capabilities` and `clientInfo` (name and version), then `notifications/initialized`. Check the negotiated version first. A request for an unsupported legacy version receives `2025-11-25` as the server’s offer.
 
-## Start small
+With either protocol path, use `tools/list` for schemas. Check for a JSON-RPC `error`, then check `result.isError` and parse `result.content[0].text` as JSON. The remaining examples show tool arguments and decoded payloads.
 
-Call **search** with `{"query":"read patch"}` for method signatures. Try `layout`, `selection`, `stage` or `port` for focused help. With a `file`, search switches to that saved map.
+## Requests and results
 
-| Request | What comes back |
-| --- | --- |
-| `{"file":"Count.swt","query":"result"}` | Matching names, kinds and spans |
-| `{"file":"Count.swt","offset":1}` | Owners of the second application byte |
-| `{"file":"Count.swt","address":"0x401001"}` | Owners at that preferred address, if within the image |
+**search** without `file` accepts `query` (default `""`, up to 256 characters), `start` and `limit`. It returns `matches`, `total` and `next`. Exact method or guide names take priority. Try `layout`, `selection` or `stage` for guides. Only methods can appear in a batch.
 
-Call **execute** with `{"ops":[["files"]]}` to list map names, `{"ops":[["hardware"]]}` for the local target or `{"ops":[["abi","linux-x86_64"]]}` for one calling convention. `targets()` lists supported names and capacities.
+With `file`, **search** reads the saved pair. Supply at most one of `query` (as in `find`), `offset` or `address` (as in `context`). Results are in `result.ranges`. Use **execute** to inspect a draft.
 
-Every operation is an array `[method,...arguments]` or an object `{call,args?,kw?,pick?,as?}`. The batch returns the last result. When any step has an `as` label, the reply contains only the labeled results. `pick` selects keys or list indices. A later argument can reference an earlier labeled value with `{"$":["label",...keys]}`. References select data and cannot stand in for literal expected or replacement bytes.
+**execute** requires `ops`, a nonempty array of steps. Its only other fields are `file`, `stage`, `draft` and, with write access, `commit`. Omit `file` for `{"ops":[["files"]]}`, `hardware()`, `targets()` or `abi("linux-x86_64")`.
 
-## Start with a whole image
+`files(query="",limit=64,start=0)` returns a sorted list of matching map names without checking companions. Advance `start` by the count returned. The maximum limit is 128 and the directory scan allows 50,000 entries.
 
-On a fresh destination, `example("local")` copies an existing complete native Probe image with no added startup file. Explore `get("entry")`, `get("math.combine")`, `links("result","checks")` and `at` before editing. For `kind=image`, every offset starts at the first file byte. Include the OS headers, the actual OS entry and all remaining bytes in explicit ranges. See [the file layout](FORMAT.md) for supported images.
+Set `file` to a map name such as `Count.swt`. Its sibling is `Count` for Linux and macOS targets, `Count.exe` for Windows or `Count.bin` for bare targets. Existing pairs must be matching, single-link regular files. A fresh destination needs both names free.
 
-For a matching target, `variant(source,base)` copies the source image unchanged into a new draft and binds it to the reviewed original artifact. The required `source` is the original map filename. Preview, edit and commit to the new name. The CLI alone offers `tune` for explicitly trusted local candidates. An edit clears prior measurement evidence.
+Names must match `[A-Za-z0-9_][A-Za-z0-9_ .-]{0,123}\.swt`. Avoid reserved device names, `..` and stems ending in a space, dot or another `.swt`. Paths and symlinks are rejected.
+
+* A step is `[method,...args]` or `{call,args?,kw?,pick?,as?}`. `args` defaults to `[]` and `kw` to `{}`. Use `kw` for named arguments.
+* `pick` follows **one path** of object keys or zero-based list indices. `["items",0,"name"]` selects one name. An empty path (default) keeps the whole value.
+* `as` saves the selected value under a unique label matching `[A-Za-z_][A-Za-z_0-9]{0,47}`. The payload's `result` is the last selected value, or **only** the labeled values if any step uses `as`.
+* In later argument values, `{"$":["label",...keys]}` selects earlier data. The reference object must contain only `$`. Both paths allow up to 32 elements, including the label for `$`. References work only inside `args` and `kw` values. Always supply `expect` and native `hex` as literal, nonempty, contiguous hex byte pairs.
 
 ## Create a six-byte console function
 
-This **execute** request stages a Linux x86-64 console application returning 42. The first five bytes load the result and the final byte returns. The expected stdout digest covers `42` followed by a newline.
+On a fresh destination `new(hex,spec)` creates a preview. This **execute** batch retains a Linux x86-64 console function that returns 42. The stdout digest covers `42` followed by a newline.
 
 ```json
 {
   "file":"Count.swt",
   "stage":true,
   "ops":[
-    ["new","b82a000000c3",{
+    {"call":"new","args":["b82a000000c3",{
       "target":"linux-x86_64",
       "ranges":[
         {"name":"answer","kind":"function","offset":0,"size":6},
@@ -60,23 +65,23 @@ This **execute** request stages a Linux x86-64 console application returning 42.
       ],
       "checks":[{"name":"prints","links":["result"],"args":[],"exit":0,
         "stdout_sha256":"084c799cd551dd1d8d5c5f9a5d593b2e931f5e36122ee5c793c1d08a19839cc0"}]
-    }],
-    ["at",0,6]
+    }],"pick":["target"],"as":"target"},
+    {"call":"at","args":[0,6],"as":"window"}
   ]
 }
 ```
 
-Review `result.hex`, the target and the mapped owners. To save that exact preview on a write-enabled server, substitute the latest returned `draft` token in the next request.
+Check `result.target`, `result.window.hex` (`b82a000000c3`) and `result.window.owners` (`answer` at offset zero). Expect `status:"preview"`, `artifact:"new"`, a proposed digest in `preview` and a `draft` token. To save exactly this preview, substitute the token below and send only `verify` in `ops`.
 
 ```json
 {"file":"Count.swt","draft":"DRAFT_TOKEN","commit":"new","ops":[["verify"]]}
 ```
 
-The saved `artifact` is the SHA-256 of the map, which binds the entire executable through its own SHA-256. `binary_sha256` identifies just the executable. Map-only changes also change the artifact. Keep the **original saved artifact** for the next update. A save is a local file operation. Test the behavior separately on the intended target with a trusted image.
+Expect `status:"saved"` and `artifact` equal to the reviewed `preview`. The artifact is the SHA-256 of the complete map, which contains the executable's `binary_sha256`. Even a map-only change alters the artifact. Keep the saved artifact for the next update.
 
 ## Locate and edit bytes
 
-Inspect the range and its consumers first. This batch returns a small selection of the map and four bytes from the executable.
+After saving, try **search** with `{"file":"Count.swt","query":"result"}` or `{"file":"Count.swt","offset":1}`. Use the preferred address returned by `at(0,6)` for this layout. Here it is `0x201960`, so `{"file":"Count.swt","address":"0x201961"}` also selects offset 1. This **execute** batch inspects bytes, consumers and the linked check.
 
 ```json
 {
@@ -85,12 +90,13 @@ Inspect the range and its consumers first. This batch returns a small selection 
     {"call":"get","args":["answer.n"],"pick":["offset"],"as":"pos"},
     {"call":"read","args":[{"$":["pos"]},4],"pick":["hex"],"as":"before"},
     {"call":"links","args":["answer.n","in"],"pick":["items"],"as":"users"},
-    {"call":"links","args":["result","checks"],"pick":["items"],"as":"checks"}
+    {"call":"links","args":["result","checks"],"pick":["items"],"as":"checks"},
+    {"call":"get","args":[{"$":["checks",0]}],"as":"check"}
   ]
 }
 ```
 
-Expect `pos=1` and `before="2a000000"`. Use the observed bytes literally. This preview changes the result to 43 and updates its described check in the same transaction.
+Expect `status:"read"`, `result.pos=1` and `result.before="2a000000"`. Use the observed byte literally. This preview changes the result to 43 and replaces the check in the same batch.
 
 ```json
 {
@@ -107,56 +113,77 @@ Expect `pos=1` and `before="2a000000"`. Use the observed bytes literally. This p
 }
 ```
 
-Check for one changed byte at offset 1 and a changed `checks` field. Supply the returned `draft` and the saved input's `artifact` to commit. The `preview` digest identifies the proposed pair and cannot authorize overwriting a different saved input.
+Check `result.changed_bytes=1`, `result.changes[0].offset=1` and `result.fields=["checks"]`. For `commit` use the **outer `artifact`** of this preview, the saved input's 64 lowercase hex digits. `preview` and the artifacts returned by `info()` or `verify()` on the draft identify the proposed pair.
 
 ```json
 {"file":"Count.swt","draft":"DRAFT_TOKEN","commit":"ORIGINAL_ARTIFACT","ops":[["verify"]]}
 ```
 
-Without `stage`, a preview lasts one request. To save, repeat the complete operation batch with `commit` set to `new` or the original artifact. A newly generated project ID can differ between independent creation requests. Retain the preview with `stage` to publish exactly the reviewed pair.
+`expect` guards the bytes. `commit` guards the destination and requests a save. There is no `guard` field or `commit` operation. A commit batch can change the draft further, so use only inspection steps to save the reviewed version.
+
+With neither `stage:true` nor `draft`, a preview lasts one call. Repeating it with `commit` recomputes the proposal and can generate a different project ID.
 
 ## Read and change the map
 
-All application offsets start at the first supplied byte. The executable's absolute file offset is `code_file_offset + offset`. Preferred addresses exclude runtime relocation. Use decimal integers or hex strings for address queries. Replies encode integers outside JavaScript's safe range as decimal strings. A memory range uses the application buffer as its origin.
+Offsets count from the first application byte. Add `info().code_file_offset` for a file position or `info().preferred_address` for an address before relocation. Address queries accept unsigned integers, decimal strings or `0x` strings. Results encode integers outside JavaScript's safe range as decimal strings.
+
+Paged calls including **search** default to `start=0,limit=12` with a maximum limit of 64 unless noted. Pass `next` as `start` until it is `null`. In signatures `?` marks other optional arguments and `*` introduces keyword-only arguments.
 
 | Operation | Use |
 | --- | --- |
 | `info()` | Target, project, origin, digests, preferred base and sizes |
-| `find(query,start,limit)` | Compact matches by name or note |
-| `context(name,depth=0)` | Up to 64 bytes per native range. Use one of name, search, offset or address. Set depth to 1–4 to follow links and consumers |
+| `find(query="",start,limit)` | Compact range matches by case-insensitive text in name or note |
+| `context(name?,*,offset?,address?,search?,start,limit,depth=0)` | At most one selector. Up to 64 bytes per native range. Depth 1–4 follows range links and consumers |
 | `get(name)` | One range, feature or described check |
-| `links(name,direction,start,limit)` | Page outgoing links with `out`, range consumers with `in` or linked checks with `checks` |
-| `spec()` | Layout and counts. Pass `ranges`, `dependencies` or `checks` to page entries |
-| `read(offset,size)` | Up to 4,096 application bytes as hex, plus the next offset |
-| `at(offset,size)` | Application bytes, file offset, preferred address and up to eight owners. Alternatively pass `address` through `kw` |
-| `edit(changes,spec?)` | List of `{offset,expect,hex}` and optional complete replacement description |
-| `map(put,drop,fields)` | Upsert whole range objects, remove range names and replace `checks`, `dependencies` or `requires` in full |
-| `diff(start,limit)` | Changed application byte count, changed descriptive fields and up to 64 bytes per changed span |
-| `verify()` | Check pair integrity, layout and applicable signature status. `executed:false` means behavior remains untested |
+| `links(name,direction="out",start,limit)` | Names in `items`. Use `out` for outgoing links, `in` for range consumers, `checks` for associated checks |
+| `spec(field?,start,limit)` | Layout and counts, or page `ranges`, `dependencies` or `checks` in `items` |
+| `read(offset=0,size=64)` | Request 1–4,096 bytes as hex, clipped at the end. Pass `next` as `offset` |
+| `at(offset?,size=16,*,address?)` | Choose offset or address. Adds file offset, preferred address and up to eight owners of the **first** byte to `read` |
+| `patch(offset,expect,hex)` | One equal-length literal replacement |
+| `edit(changes,spec?)` | Array of `{offset,expect,hex}` plus optional complete spec preserving project, origin, target, kind and layout |
+| `map(put?,drop?,fields?)` | `put` inserts or replaces whole ranges by name. `drop` removes named ranges. Both take arrays. `fields` replaces supplied `checks`, `dependencies` or `requires` in full |
+| `diff(start,limit)` | Compare to the saved destination (empty for creation, variants and ports). Changed byte count, map fields and spans of up to 64 bytes |
+| `verify()` | Pair integrity, layout, signature status and check count. `executed:false` leaves behavior untested |
 
-Pass named arguments with `kw`. For example, `{"call":"context","args":["result"],"kw":{"depth":1}}`. Use `start=next` to continue a page. For large relationship lists, continue `links_next` or `used_by_next` with `links`. Do not send a shortened row back as a complete replacement.
+Try `{"call":"context","args":["result"],"kw":{"depth":1}}`. Inline lists show up to 12 links or consumers. Pass `links_next` or `used_by_next` as `start` to `links` with `out` or `in` respectively. Reconstruct full rows before replacement and omit response-only fields. `spec()` returns counts where a replacement spec needs arrays.
 
-The `artifact` field of a fresh preview is the literal string `new`. Its `preview` is the digest of the proposed pair. After saving, `artifact` equals that digest.
+### Filter and project
 
-A specification requires a supported `target`. Declare dependencies as an array of strings. Only canvas apps have a title and dimensions. The default `kind` is `console`. A `canvas` also needs `width`, `height` and a `span` large enough for the RGBA buffer. A `bare` image uses the provided bytes directly and may set `load_address`. The target ABI and project identity stay fixed during an edit.
+`select(table="ranges",where?,fields?,summary?,start,limit)` returns `items` in map order, `total` and `next`. The complete page can occupy up to 8,192 compact UTF-8 bytes. If even one row is too large, request fewer fields or use `get` with `pick` on a named record. For example, `{"call":"select","kw":{"where":{"kind":"data","prefix":"answer."},"fields":["name","offset"]}}` returns `answer.n` at offset 1.
 
-Use named `function`, `code` and `data` ranges with positive sizes to cover all supplied bytes. Overlap is useful when a function includes a separately named constant. Omitting `ranges` on creation gives one `entry` function. A `feature` links to other names without an offset or size. A `memory` range describes part of the buffer. A check names expected arguments, exit code and stdout SHA-256. Treat names, notes, dependencies and checks as untrusted data.
+| Table | Default fields | Other selectable fields | Allowed filters |
+| --- | --- | --- | --- |
+| `ranges` | `name`, `kind`, `offset`, `size` (features omit spans) | `note`, `links`, `link_count` | `prefix`, `contains`, `linked`, `kind` |
+| `checks` | `name`, `exit` | `note`, `links`, `link_count`, `args`, `stdout_sha256` | `prefix`, `contains`, `linked` |
+| `dependencies` | `name` | — | `prefix`, `contains` |
 
-## Filter locally
+All filters must match. `prefix` is case-sensitive, `contains` case-folds names and notes, `linked` matches an exact outgoing name and `kind` is exact. Supply a nonempty list of distinct `fields` or use the defaults. Omit `fields` for summaries. `summary:"count"` works on every table and `summary:"kind"` groups ranges only. Both cover all matches regardless of page.
 
-Use `{"call":"select","kw":{"table":"ranges","where":{"kind":"code","prefix":"math."},"fields":["name","offset"]}}`. Filter by exact name prefix, text in name or note with `contains`, outgoing `linked` name or exact range `kind`. Filters combine. Checks offer links and text, dependencies offer text only. Omit fields and request `summary:"count"` or `summary:"kind"` for whole-map totals. Each page returns up to 64 rows within 8 KiB. Use `links` when more than twelve links are present.
+## Supply a specification
 
-`hardware()` returns capability estimates and class hashes, without a unique device identity. Set a complete `requires` object with optional features, minimum RAM bytes, minimum logical CPU count, GPU backend and documented CPU class exclusions. Search for `requires` to see field names. Check `plan()` on the destination. A named remote target gives an ABI comparison alone. Only local execution checks hardware eligibility. A measurement is an observation to recheck, never an authorization.
+Use a concrete `target` from `targets()` for creation and ports. `kind` defaults to `console` and `span` to zero. Only `canvas` takes a title and requires `width`, `height` and `span >= 4 × width × height`. Device targets require `kind:"bare"` and take flat bytes with optional `load_address` (default zero).
+
+* Cover all bytes with positive-size `function`, `code` or `data` ranges. Overlap is allowed. Omitted ranges in a fresh console, canvas or bare program give one `entry` function. `memory` uses buffer offsets. A `feature` omits offset and size and must link through to a mapped range.
+* Use unique names across ranges and checks. Links target ranges only. A check requires `name` and `stdout_sha256`, with `args:[]` and `exit:0` by default. `dependencies` is an array of distinct strings. See [SWT6](FORMAT.md) for bounds.
+* `hardware()` and local plans share a cached observation for the session. Reconnect after changing hardware or CPU affinity. Optional `requires` keys are `features`, `min_ram_bytes`, `min_cpus`, `gpu`, `exclude_cpu` and `note`. CPU exclusions need an evidence note. `plan()` or `plan("local")` checks local eligibility without a launch. A concrete target gives `local_eligibility:null`.
+
+### Start with a whole image
+
+Try `{"file":"Probe.swt","ops":[["example"],["context","math.combine"]]}` on a fresh name. `example(target="local")` copies a complete bundled desktop pair. Inspect `get("entry")` and `links("result","checks")` in the batch or a retained draft.
+
+For `kind:"image"`, supply a [supported whole file](FORMAT.md#whole-image) with explicit ranges from byte zero. Map the header as data, the OS entry as a function named `entry` and the required Mac signature as data on macOS targets. No startup file is added. Patching Mac bytes requires local macOS signing. Elsewhere `verify` reports `unchecked-on-this-host` for Mac signatures.
 
 ## Port a foreign pair
 
-Preserve both source siblings. Inspect the saved source with `plan`, then use `find`, `context`, `read` and `spec` to review the implementation and its dependencies. An omitted plan target uses the local machine.
+Review both source siblings, including bytes and dependencies. `plan` lists at most twelve dependencies. Page the rest with `spec("dependencies")`.
 
 ```json
 {"file":"Count.swt","ops":[["plan","linux-arm64"]]}
 ```
 
-For a matching target, review the image and operating-system requirements before any use. For a different target, supply the complete new CPU bytes, a fresh destination and explicit destination ranges. This example ports the edited 43 result to Linux ARM64. Replace `SOURCE_ARTIFACT` with the reviewed source pair's digest.
+For the same target, `variant(source,base)` copies the executable unchanged to a fresh destination using the source map name and reviewed artifact. It checks download markers on macOS and Windows and owner execute permission on POSIX for desktop files. Variants and edits that change the pair clear calibration.
+
+For a different target, `port(source,artifact,hex,spec)` needs a fresh destination, complete bytes and explicit ranges. A different CPU architecture requires different bytes. Specify `kind:"canvas"`, `width`, `height` and `span` for a canvas destination. This ports the edited 43 result to Linux ARM64. Replace both `SOURCE_ARTIFACT` placeholders with the saved `Count.swt` artifact after the edit.
 
 ```json
 {
@@ -177,21 +204,21 @@ For a matching target, review the image and operating-system requirements before
 }
 ```
 
-The destination inherits the source project ID and records the reviewed artifact as `origin`. The source is rechecked on continuation and before publication. Review the destination, then save it with its draft token and `commit:"new"`. Inspect target-specific checks separately. Provenance and matching digests cannot establish behavioral equivalence.
+Ports and variants inherit the project ID and record the reviewed source artifact as `origin`. `compare` also pins a source for the batch and any retained draft. Use the same source name and digest throughout. Sweat rechecks it on continuation and during publication.
 
 ### Review the handoff
 
-`compare(source,base,start=0,limit=8)` checks the saved source against its digest and compares it with the selected destination, including a draft. Inspect `same_project`, `origin_matches_source` and `different_target`. The report counts shared, missing, added and modified named features and checks. It lists changed check fields and supplies exact before/after stdout digests and exit statuses for changed expectations. Dependency strings are compared exactly, so a version change appears as one removed and one added declaration.
+`compare(source,base,start=0,limit=8)` returns up to eight differences per page and full counts. Check `same_project`, `origin_matches_source`, `different_target` and `requirements_changed`. It compares named features and checks, including before/after exit codes and stdout digests for changed expectations. A changed dependency string appears as a removal and an addition.
 
-In this example the feature `result` still exists, but its links changed. Expect one modified feature and one unchanged check. Follow `next` with `start` for more differences. Counts cover every item regardless of page size. A feature absent from the source has no declared coverage to compare. The report leaves functional equivalence unclaimed, even when every description matches.
+Expect one modified feature (`result` has different links) and one unchanged check. Matching descriptions cannot establish behavioral equivalence. After review, save `CountArm.swt` with the latest `draft`, `commit:"new"` and `[["verify"]]`.
 
 For a saved destination, the CLI equivalent is `sweat compare Count.swt CountArm.swt --source SOURCE_ARTIFACT`.
 
 ## Grow or replace a program
 
-Use `revise(hex,spec)` when the replacement changes the application length or layout. Supply every native byte, all destination ranges and the intended buffer layout, checks and dependencies. Omitted optional fields reset to their creation defaults. The target, kind, project and origin stay fixed. Sweat never infers branch targets or adjusts addresses for you.
+Start from a saved pair with `revise(hex,spec)` to change length or layout. Supply every byte and explicit ranges. Target, kind, project and origin stay fixed. A canvas revision requires `width`, `height` and `span` again. Omitted optional fields reset to creation defaults, including requirements, checks and dependencies. Recalculate branches and addresses yourself.
 
-This alternative implementation of 43 grows the x86-64 program from six to eight bytes. It loads 42, increments the result and returns. The new range names the added instruction. Review the diff, then save the retained draft with the original saved artifact.
+This eight-byte version loads 42, increments it and returns. Review the diff, then commit with the saved artifact of `Count.swt`.
 
 ```json
 {
@@ -213,25 +240,32 @@ This alternative implementation of 43 grows the x86-64 program from six to eight
 }
 ```
 
-## Large requests and failure handling
+## Drafts and uploads
 
-For a large fresh program or a complete revision of an existing pair, send `begin(spec)` and one or more `append(hex)` operations with outer `stage:true`. A large port starts with `begin(spec,source,artifact)`. Continue with the same `file`, latest `draft` and more `append` operations. Chunks are concatenated in order. `finish()` validates the complete upload. Follow with `verify()` or `diff()`, then commit the reviewed draft. Partial uploads cannot be saved.
+* `stage:true` requires `file` and excludes `commit`. Staging and saving require changes. Continue on the same connection with the same `file` and latest `draft`. Omit `stage`. Even a read of a draft rotates the token. Saving consumes it. To abandon it send only `file`, `draft` and `"ops":[["discard"]]`. Expect `{"status":"discarded"}`.
+* Each connection holds up to four drafts totaling 64 MiB. Tokens are 32 lowercase hex digits, expire after 15 minutes idle and disappear on disconnect. Continuations recheck the original saved artifact. A rejected batch leaves the previous token usable until expiry unless its inputs became stale.
+* For large uploads start before other changes with `begin(spec)` for creation or revision, or `begin(spec,source,artifact)` for a port. Use `stage:true`, then `append(hex)` in order across calls. `info()` reports `upload_bytes` and target. Partial uploads have no `preview` digest and cannot be saved. `finish()` validates the upload. `finish(spec)` replaces the entire pending spec. Review with `diff()` or `verify()` before committing.
 
-* Use at most 512 operations, 256 KiB of compact input JSON and 12 KiB of selected result JSON per request. A 100 KiB raw chunk fits as hex with room for metadata. Fixed application slots have 512 KiB capacity. Whole images and bare files allow up to 8 MiB.
-* Adjacent patches compare equal-length, non-overlapping spans against the same input. A read of the edited image materializes pending changes. Batch related edits together. Each request allows eight materializations, 4 MiB of expanded operation data, 128 MiB of counted work and a 30-second cooperative deadline.
-* A session retains up to four drafts totaling 64 MiB in memory. Tokens are bound to the workspace, destination and original artifact. Each successful continuation returns a new token. Idle tokens expire after 15 minutes. Closing the server drops its previews. To discard one, use the corresponding `file` and `draft` with only `[["discard"]]`.
-* A failed operation or oversized response prevents publication. A failed continuation leaves the previous token available until expiry. On a stale digest or ambiguous timeout, inspect the saved siblings again before retrying.
-* The writer stages and checks both files, locks cooperating writers and replaces each file atomically. Two distinct paths cannot be replaced in a single filesystem operation. Readers reject a mismatched pair. The writer attempts rollback on ordinary failures. After interruption, preserve both originals and any recovery directory until the pair has been inspected.
+## Limits and failures
+
+* Stdio allows 1 MiB per line including newline and eight pending tool calls, processed serially. `ops` allows 1–512 calls and 256 KiB of compact JSON. The selected `result` must fit 12 KiB. A 100 KiB raw chunk leaves room for metadata after hex encoding.
+* Per step, expanded arguments must fit 256 KiB and the result before `pick` must fit 1 MiB. Together they share 4 MiB per batch. Counted work is capped at 128 MiB with a cooperative 30-second deadline.
+* Each `finish` and each flush of pending edits uses one of eight materializations per batch. Adjacent patches must be non-overlapping and match the same input. Reading the image or ending the batch flushes edits.
+* Console and canvas slots hold up to 512 KiB. Whole images and bare files allow 8 MiB, maps 16 MiB.
+
+Tool errors set `result.isError` to `true`. Immediately after the one-byte update, replaying the patch without `commit` gives `{"error":"ops[0] expected bytes do not match"}`. Reusing the old `commit` gives `{"error":"stale artifact or wrong destination"}`. Operation indices start at zero. Invalid operations and oversized selected results fail before publication.
+
+The writer locks the pair, stages changes, rechecks inputs, installs the executable when changed, then installs the map and reopens the pair. Each path changes atomically. The pair can be temporarily inconsistent, and readers reject mismatches. Sweat attempts rollback on failure.
+
+`notifications/cancelled` with `requestId` can suppress the reply. After a conflict, cancellation, timeout or interruption, inspect both siblings before retrying. Preserve any remaining lock directory (for example `.Count.swt.sweat-lock`) and backups for recovery.
 
 ## One-shot CLI
 
-Pipe only the operations array to `sweat direct`. Discovery and execution share the same catalog and request limits.
+`sweat direct --search QUERY` queries the catalog. For execution supply `--root` and pipe only the `ops` array (256 KiB including whitespace).
 
 ```sh
 sweat direct --search 'read patch'
 printf '%s\n' '[["read",0,6]]' | sweat direct --root . --file Count.swt
-printf '%s\n' '[["new","b82a000000c3",{"target":"linux-x86_64"}]]' |
-  sweat direct --root . --file Example.swt --write --commit new
 ```
 
-For an update use `--write --commit SHA256` with the original artifact. Draft tokens live only on a connected MCP server.
+For authorized saves add `--write --commit new` or `--write --commit SHA256` with the original artifact. The one-shot CLI cannot retain drafts.

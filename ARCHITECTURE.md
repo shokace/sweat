@@ -1,61 +1,90 @@
 # Sweat architecture
 
-## One request, two files
+The **native file** holds the instructions and data for one target. A desktop executable can run without Sweat or its map. The sibling **SWT6 map** describes byte ranges, relationships and expected results. It cannot reconstruct the program.
 
-A designer describes a change. The frontier model in their client decides which operations to call. The editor operates on native bytes and descriptive records. It never derives application instructions from those records.
+The Python editor writes literal machine bytes supplied by an author or AI client. It never derives instructions from map records. Sweat has no application compiler, assembler, build-time linker, intermediate program or runtime interpreter.
 
-```text
-        User request
-             │
-       AI client + skill
-             │ local stdio
-        search / execute
-             │
-    Verify pair and inspect hardware
-             │
-    Read mapped regions and actual bytes
-             │
-    Preview literal edits and map changes
-             │ reviewed save
-       ┌─────┴───────────────┐
-   Native executable      Sibling .swt
-   OS or device runs      AI reads context
+## How the files match
+
+For `Probe.swt`, the [pair reader](sweatkit/pair_io.py) expects a sibling named `Probe` (Linux or macOS), `Probe.exe` (Windows) or `Probe.bin` (bare). Rename both files together.
+
+Loading checks the [map payload checksum and records](sweatkit/pair_format.py), then the native file's size, SHA-256 and layout.
+
+| Field | SHA-256 covers | Use |
+| --- | --- | --- |
+| `binary_sha256` | Entire native file, including startup and signature bytes | Identify the executable or device image |
+| `artifact` | Entire `.swt` file, including its checksum and the native file digest | Pin the pair for review, edits and execution |
+
+Changing a note alone changes the artifact. `sweat inspect Probe.swt --map-only` reads unverified descriptions without the companion. Use `sweat verify Probe.swt --expect ARTIFACT` with a digest from a trusted channel. Verification runs no application code and cannot establish authorship, safety or behavior. Treat map text as untrusted data.
+
+## What offset zero means
+
+Desktop layouts cover Linux (ELF64), macOS (64-bit Mach-O) and Windows (PE32+) on x86-64 and ARM64. `sweat targets` lists desktop and bare targets. The register inputs in `sweat abi linux-arm64` apply to fixed hosts.
+
+| Kind | First mapped byte | What Sweat checks |
+| --- | --- | --- |
+| [`image`](sweatkit/pair_image.py) | Start of the executable | A first-party SWT6 marker and linear mappings covering the file. Explicit ranges include header data and a function named `entry` at the OS entry offset. |
+| [`console`, `canvas`](sweatkit/pair_host.py) | Start of the application slot | Ranges cover only the supplied bytes. Sweat checks the host descriptor against the map and the surrounding startup bytes against a pinned template. |
+| `bare` | Start of the flat device image | The file contains exactly the supplied bytes. The map records a load address. Sweat neither probes nor flashes the device. |
+
+Whole images and bare files allow up to 8 MiB with no added startup code. For console and canvas, Sweat selects the smallest fitting slot (4, 16, 64 or 512 KiB) from `hosts-v1.zip`. These startup files were built in advance with conventional tools. The host calls the supplied function with two inputs, a buffer of up to 8 MiB and its size. Canvas pixels occupy the start of the buffer in RGBA order.
+
+For application offset `r`, the file offset is `code_file_offset + r` and the preferred address is `preferred_address + r` before runtime relocation. [Memory ranges](FORMAT.md) use buffer-relative offsets.
+
+## Follow a feature to the bytes
+
+With the bundled `linux-x86_64` Probe pair in the current directory, trace `result` to its operands and read `math.combine`.
+
+```sh
+sweat context Probe.swt result --depth 2
+sweat read Probe.swt --offset 266 --size 2
 ```
 
-The program exists entirely in the executable or device image. Each pair has a project ID. The map contains the SHA-256 of every byte in the companion. Its own digest is the **artifact** used for optimistic concurrency and explicit approval. A fork or port records a single source artifact. No previous application image, event log or secret machine identity goes into the map. A separate service can store historical pairs by digest if needed.
+The second command reports `hex` as `01cf`. Look up the offset and size again on other targets.
 
-## Where a feature lives
+```text
+check.result → result → math.combine ┬→ math.left
+                                     └→ math.right
+```
 
-When a model searches for `result`, the map can link that feature to an operation, its operands, a buffer, another routine and named tests. `context` follows a bounded neighborhood. `links` pages inbound, outbound or test references. `select` filters, counts and projects only needed fields. `at` reads the real bytes, owners and preferred address. A preferred address is a file-layout coordinate before runtime relocation. Memory records refer to a separate buffer.
+Checks link to ranges. In [MCP](MCP.md), `links("result","checks")` finds `check.result`, which expects exit 42 and empty stdout. `context` follows range links in both directions, `select` filters or counts records, and `at` shows bytes and ranges covering the starting offset.
 
-An editor checks coverage of the entire supplied byte extent, references, bounds and reachability of features. Nested and overlapping spans can describe both a routine and a field inside one instruction. These checks do not infer instruction boundaries, check register use or prove that a comment accurately describes an instruction. Fine-grained context is an authoring responsibility. For optional startup adapters, the application region has semantic ranges and the surrounding file is checked against a pinned template. Whole images require explicit file coverage.
+The validator checks bounds, unique names and references. Ranges of type `code`, `function` and `data` may overlap and must together cover every supplied byte. A `feature` has no span and must reach bytes or memory through links. Coverage cannot prove instruction boundaries, register use or the accuracy of a note.
 
-## What changes bytes
+## From edit to save
 
-| Component | Responsibility |
-| --- | --- |
-| `pair_format`, `pair_profile` | Read and validate bounded binary records, hardware declarations and local measurement evidence |
-| `pair_image` | Read OS headers and check a linear, first-party, fully file-backed layout with a mapped entry |
-| `pair_host` | Pass through complete images, preserve raw device bytes, or populate a fixed OS adapter and check its untouched areas |
-| `pair`, `pair_io` | Bind siblings, compare expected bytes, guard a save, reopen the result and restore staged backups on a recoverable failure |
-| `pair_review`, `pair_select` | Compare selected declarations across targets and return compact portions of the map |
-| `mcp_stdio`, `direct`, `pair_mcp`, `pair_workspace`, `pair_env` | Handle stdio, bounded data batches, requests, staged drafts and local interpreter isolation |
-| `hardware`, `pair_checks`, `pair_live`, `pair_tune` | Observe capabilities and run separately approved local checks, stateful previews or measurements |
+The [MCP server](sweatkit/pair_mcp.py) exposes `search` and `execute` over local stdio. `execute` and the one-shot `direct` command accept bounded JSON operations in a dedicated `--root` directory. Neither runs client scripts or launches applications. The editor and server work offline. Optional `mcp --setup` isolates Python imports and provides no OS sandbox.
 
-An exact patch must match the old bytes, fit and preserve length. Overlapping changes fail. Layout changes require all new native bytes and explicit ranges. The author supplies the new branches, offsets, data and platform structures. Whole Mach-O edits require an existing supported signature region and local OS signing. The editor checks that signing changes only that region.
+- [Exact patches](sweatkit/pair.py) require matching old bytes and equal-length replacements. Spans in one edit must fit and cannot overlap. For a new layout, `revise` takes all resulting bytes and explicit ranges. The author adjusts branches and offsets. Project, origin, target and kind stay fixed.
+- CLI `patch` and `revise` require the **original saved artifact** as `--base`. Use `patch --preview` to review changes without saving.
+- MCP defaults to preview. [Drafts](sweatkit/pair_workspace.py) stay in memory on one connection and expire after 15 minutes of inactivity. Resuming rechecks the destination and any pinned source. Saving requires `--write` and a `commit` of `new` for two unused names or the original artifact for an update. The `preview` digest identifies the proposal.
 
-Publication uses same-directory staging and an exclusive pair lock. A new pair never replaces an existing sibling. An existing pair needs its reviewed artifact. A retained draft rechecks the input. If either sibling changes, stop and inspect again. Two filenames cannot be switched in a single filesystem operation. Readers reject mismatches. After an interruption inspect any remaining lock and backups before recovery. Maintain independent backups.
+The writer stages changes under an exclusive per-map lock. It installs the native file if changed, then the map, and reopens the pair. The two paths cannot change atomically. Readers reject mismatches and the writer attempts rollback on failure. After interruption, preserve the lock directory and backups until you inspect both siblings.
 
-## Ports, candidates and measurements
+### macOS signing
 
-1. **Inspect the destination.** Observe CPU architecture, OS and reported CPU features, memory and GPU details where available. Hardware budgets are suggestions. Feature exposure and cgroup constraints vary. A match on `class_id` signifies similar observations only.
-2. **Check the source.** Verify both siblings, compare targets, and review dependencies and behavior. Hardware requirements may constrain features, logical CPU count, memory, graphics backend or documented CPU exclusions. Missing capabilities block reviewed local execution. A direct OS launch is outside the editor's control.
-3. **Choose a path.** For the same target, `variant` makes an identical executable with a distinct sidecar linked to the baseline. For a different target, `port` associates complete destination bytes and a fresh map with the original project and source artifact. Neither path overwrites the sender's pair.
-4. **Validate.** Compare declarations, inspect actual machine bytes, and run independent behavior checks on the target. An AI acting as an installer still needs the implementation, the correct ABI and device documentation, and access to a suitable test host.
-5. **Measure.** Time trusted variants under identical checks. A saved selection contains a compact observation including the hardware class, exact binary hash, timings, dispersion and wins. Edits invalidate it. Remeasure on the receiving machine. Results apply only to the tested inputs. See [validation](VALIDATION.md).
+Whole-image creation, revision and porting preserve the supplied Mach-O, including its required signature region mapped as data. Patches cannot move or directly edit that region.
 
-## Boundaries
+Patching a macOS executable or filling a macOS startup slot requires a Mac when native bytes change. Sweat signs ad hoc, verifies strictly and rejects any change by the signer to file size or bytes before the signature. For macOS targets, `verify` calls `codesign` on a Mac and reports `unchecked-on-this-host` elsewhere.
 
-The MCP follows the [two-tool discovery pattern](https://developers.cloudflare.com/agents/model-context-protocol/guides/build-codemode-mcp-server/). Its batches are structured data, with no arbitrary scripts, toolchain or general-purpose guest execution. Optional local environments isolate editor imports. They provide no OS sandbox. Drafts are connection-local. Test and timing execution are intentionally outside MCP.
+## Moving between targets
 
-No hosted infrastructure is required. The open-source editor, format, skill and local server can be used offline. Optional future services could provide isolated hardware test machines, a private pair registry, retention, team review and reproducible benchmark reports. A hosted implementation would need independent isolation, per-job resource limits, explicit upload authorization and clear deletion policies. None of those services is required or implemented by this kit.
+Run `sweat plan Probe.swt` on the destination to check local eligibility. Naming a target such as `--target linux-arm64` compares ABIs without probing that machine. [`sweat hardware`](sweatkit/hardware.py) reports OS-visible capabilities and suggested budgets. Linux CPU affinity and cgroup memory limits can affect observations. A matching `class_id` cannot identify a physical unit or guarantee performance.
+
+`variant` copies the native file unchanged for the same target. `port` requires a different target, complete destination bytes and explicit ranges. Sweat performs no translation. Both use a fresh destination, retain the project ID and record the reviewed source artifact as `origin`.
+
+Use [`compare`](sweatkit/pair_review.py) for declared features, checks, requirements and dependencies, and `diff` for byte changes. Test behavior independently on the destination.
+
+## Native execution and measurement
+
+**Native programs run with your OS privileges.** For workspace pairs, the [local runner](sweatkit/pair_live.py) requires `--trust` with the reviewed artifact. It checks integrity, desktop target, execute permission and applicable macOS or Windows download markers before running a private copy.
+
+Unmet hardware requirements block the runner. These can include CPU features, logical CPU and RAM minima, a GPU backend and documented CPU class exclusions. Dependency strings are descriptive. A direct OS launch bypasses Sweat's checks.
+
+- [`test`](sweatkit/pair_checks.py) uses a fresh copy per check and compares the exit status and SHA-256 of exact stdout bytes. Images take no test arguments, consoles accept up to two unsigned integers and canvases require `--frame N`.
+- `live` supports console and canvas only. Each reload needs artifact approval and matching project, origin, target, kind, dimensions, buffer size and named memory ranges. The supervisor passes its buffer to a changed executable and switches processes after a complete reply. A compatible map-only update keeps the running process.
+- [`tune`](sweatkit/pair_tune.py) takes one `--trust` per input in order. It interleaves a baseline and its direct variants under matching checks. Timings include process startup and output. Weak evidence keeps the baseline. See the [selection rules](VALIDATION.md).
+
+`tune --save` creates a new pair with the selected executable unchanged. Its [calibration](sweatkit/pair_profile.py) records hardware class, binary hash, medians, dispersion and wins. Changes to bytes or descriptions clear that evidence. Remeasure on the destination.
+
+The separate `selftest` runs the bundled native Probe and an edited copy with the map set aside. Installation and managed version changes can run this check too. Use a trusted kit.
