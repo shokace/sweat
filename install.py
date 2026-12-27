@@ -18,7 +18,7 @@ def install(prefix):
     hw = probe()
     available, hosts = packs()
     if hw["target"] not in available:
-        raise SystemExit("Build both host families for the current machine first")
+        raise SystemExit("No native desktop startup support for this machine")
     root = prefix / "share" / "sweat"
     scripts = prefix / "bin"
     root.mkdir(parents=True, exist_ok=True)
@@ -26,6 +26,10 @@ def install(prefix):
     windows = os.name == "nt"
     exe = scripts / ("sweat.cmd" if windows else "sweat")
     marker = "Sweat managed launcher"
+    if (root / "current.json").exists():
+        raise SystemExit(
+            "This prefix uses the website updater. Choose a separate --prefix for source."
+        )
     if exe.is_symlink() or (exe.exists() and marker.encode() not in exe.read_bytes()):
         raise SystemExit(f"Unmanaged launcher at {exe}. Choose a different --prefix.")
     with tempfile.TemporaryDirectory(dir=root) as tmp:
@@ -35,34 +39,22 @@ def install(prefix):
             dest = stage / file
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(relative(file), dest)
-        runner = [sys.executable, "-E", "-s", str(stage / "sweat")]
+        runner = [sys.executable, "-EB", "-s", str(stage / "sweat")]
         sp.run([*runner, "targets"], check=True, stdout=sp.DEVNULL)
-        test = Path(tmp) / ("sanity.swt.exe" if windows else "sanity.swt")
-        sp.run(
-            [*runner, "init", test],
-            check=True,
-            stdout=sp.DEVNULL,
-            env=dict(os.environ, SWEAT_HISTORY_DIR=tmp),
-        )
-        if sp.check_output([test, "123"]) != b"123\n":
-            raise SystemExit("installation self-test failed")
-        sensor = Path(tmp) / ("meter.swt.exe" if windows else "meter.swt")
-        sp.run(
-            [*runner, "new", str(sensor), "--template", "sensor"],
-            check=True,
-            stdout=sp.DEVNULL,
-            env=dict(os.environ, SWEAT_HISTORY_DIR=tmp),
-        )
-        if sp.check_output([sensor, "--stdin"], input=b"\x01\x2c", timeout=10) != b"600\n":
-            raise SystemExit("SWT5 native installation self-test failed")
-        sp.run([*runner, "verify", str(sensor)], check=True, stdout=sp.DEVNULL)
+        check = json.loads(sp.check_output([*runner, "selftest"], timeout=45))
+        if (
+            not check.get("verified")
+            or not check.get("standalone")
+            or check.get("outputs") != [42, 28]
+        ):
+            raise SystemExit("Native pair self-test failed")
         dest = root / ("kit-" + Path(tmp).name)
         stage.rename(dest)
         entry = dest / "sweat"
         if windows:
-            text = f'@echo off\nrem {marker}\n"{sys.executable}" -E -s "{entry}" %*\n'
+            text = f'@echo off\nrem {marker}\n"{sys.executable}" -EB -s "{entry}" %*\n'
         else:
-            text = f'#!/bin/sh\n# {marker}\nexec {shlex.quote(sys.executable)} -E -s {shlex.quote(str(entry))} "$@"\n'
+            text = f'#!/bin/sh\n# {marker}\nexec {shlex.quote(sys.executable)} -EB -s {shlex.quote(str(entry))} "$@"\n'
         with tempfile.NamedTemporaryFile(mode="w", dir=scripts, delete=False) as f:
             f.write(text)
         Path(f.name).chmod(0o755)

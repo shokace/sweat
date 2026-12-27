@@ -10,7 +10,7 @@ _swt_entry:
 .p2align 5
 swt_entry:
 #endif
-.ascii "SWT5:TEXT:SLOT!!"
+.ascii "SWT6:TEXT:SLOT!!"
 .space TEXT_SIZE-16
 #if defined(__linux__)
 .section .note.GNU-stack,"",%progbits

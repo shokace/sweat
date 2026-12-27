@@ -7,6 +7,7 @@ import tarfile
 from sweatkit.distribution import (
     DATA,
     DOCS,
+    HOME,
     PYTHON,
     RESULTS,
     SKILL,
@@ -14,7 +15,6 @@ from sweatkit.distribution import (
     packs,
     relative,
 )
-from sweatkit.images import HOME
 
 
 def package():

@@ -1,181 +1,155 @@
-# Sweat binary formats
+# SWT6 binary map, version 1
 
-This describes Sweat 0.7.1. Use `sweat inspect FILE` for format and identity. `sweat api` lists both wire catalogs and positional operands. Numeric fields below are little endian. [Architecture](ARCHITECTURE.md) explains the execution models. [SWT4 ABI 1](#swt4-abi-1) remains supported.
+A Sweat project has two sibling files. The **native file** contains the complete program. The **`.swt` map** describes its layout, names, relationships and expected behavior. The operating system can run a desktop program without the map. A map alone cannot recover the program.
 
-## SWT5 modules v1
+| Kind | Native file paired with `Probe.swt` | Range offset zero |
+| --- | --- | --- |
+| `image` | `Probe` or `Probe.exe` on Windows | First byte of the OS file |
+| `console`, `canvas` | `Probe` or `Probe.exe` on Windows | First application byte inside the fixed host |
+| `bare` | `Probe.bin` | First byte of the flat image |
 
-A portable file contains a 64-byte header and a canonical binary document. A desktop file contains a prebuilt OS host with a filled instruction slot and an aligned data directory. A freestanding `.swt` contains a header, descriptor, document and architecture-specific instructions in that order. Preserve the `.swt` when exporting raw instructions, Intel HEX or a relocatable object. A [handoff](PLATFORMS.md) includes a separate portable copy and map. The [ESP32 runner partition](DEVICES.md#standalone-esp32) is a different envelope that embeds a recoverable portable copy.
+The map stores no file paths. Keep the two stems identical when renaming. All hashes below use SHA-256. A digest binds bytes together. It provides no evidence of authorship, safety or correct behavior.
 
-| Offset in directory | Size | Meaning |
-| --- | ---: | --- |
-| 0 | 16 | ASCII `SWT5:MODULES:v1!` |
-| 16 | 4 | Target ID plus 256 × variant. Zero denotes a portable image. One-based native IDs follow `sweat api` under `native.targets` |
-| 20 | 4 | CPU code length in bytes |
-| 24 | 4 | Canonical document length |
-| 28 | 4 | Presentation descriptor length |
-| 32 | 32 | SHA-256 integrity field |
-| 64 | variable | Descriptor, then document |
+## Wire layout
 
-For portable files code and descriptor lengths are zero and the digest covers the document. For native files hash header bytes 16–31 followed by the descriptor and document. The digest excludes the instruction slot, OS wrapper and signature. `verify` reconstructs the complete image using trusted local tools for an exact comparison. A checksum cannot prove origin.
+All offsets and lengths count **bytes**. Integers are unsigned and little-endian. Fields are packed consecutively without implicit padding. `bytes[N]` means exactly N raw bytes. A `string` is a `u16` byte count followed by that many UTF-8 bytes, with no terminator. Text must be printable under Python's `str.isprintable()`. All text limits below apply to its UTF-8 encoding.
 
-The low eight bits of the target word select the target. The remaining 24 bits hold the variant number. Target 0 requires variant 0. Desktop IDs 1–6 are `macos-arm64`, `macos-x86_64`, `linux-arm64`, `linux-x86_64`, `windows-arm64`, `windows-x86_64`. Freestanding IDs 7–11 are `thumbv7m`, `rv32im`, `aarch64`, `x86_64`, `xtensa`. Registry names for platform integrations have no additional wire IDs.
+The map is at most 16 MiB including the first 48 bytes. The entire native file is 1 through 8,388,608 bytes. Reject unknown IDs, unknown flag bits, invalid UTF-8, out-of-bounds fields, integer overflow, truncated records and trailing bytes.
 
-Variant 0 is the target baseline. Variant 1 selects ARM64 dot product, 2 selects x86-64 AVX2, 3 uses pairwise NEON with bounded halfword accumulation, and 4 uses a four-accumulator AVX2 loop. Variants select byte summation on appropriate desktop targets. The executable has no dynamic feature negotiation. Select a portable copy or adapt to the destination machine before running.
+### Fixed fields
 
-### Descriptor and slots
+Offsets are absolute from the beginning of the map. The checksummed payload starts at 48. Its fixed part occupies 124 bytes.
 
-Every native descriptor starts with an 88-byte prefix consisting of u32 minimum memory span, u32 control count and 80 zero-padded UTF-8 bytes for the title. A program with no presentation has an empty title, zero controls and no additional bytes. A program can select one of two presentation forms.
+| Offset | Type | Field |
+| ---: | --- | --- |
+| 0 | `bytes[16]` | ASCII `SWT6:SIDECAR:v1!` |
+| 16 | `bytes[32]` | Digest of all map bytes from offset 48 through EOF |
+| 48 | `bytes[32]` | Digest of the **entire** native file, including any OS signature |
+| 80 | `bytes[16]` | Project identity, shared across ports |
+| 96 | `bytes[32]` | Origin artifact digest, all zero if absent |
+| 128 | `u8` | Target ID |
+| 129 | `u8` | Kind ID |
+| 130 | `u16` | Flags. Bit 0 includes requirements. Bit 1 includes calibration. |
+| 132 | `u32` | Native file size |
+| 136 | `u32` | Application start offset in the native file |
+| 140 | `u32` | Application length, at least 1 |
+| 144 | `u64` | Preferred address of the first application byte, before any runtime slide |
+| 152 | `u32` | Memory span, 0 through 8,388,608 |
+| 156 | `u32` | Canvas width |
+| 160 | `u32` | Canvas height |
+| 164 | `u16` | Dependency count, 0–256 |
+| 166 | `u16` | Check count, 0–4,096 |
+| 168 | `u32` | Range count, 1–65,535 |
 
-| Form | Bytes after the prefix |
+The **artifact** is the digest of the complete map, including its magic and checksum. It is calculated externally. The editor displays hashes as 64 lowercase hex digits and project identities as 32. An origin can identify a port's source or a measured variant's baseline.
+
+The application interval must fit inside the native file. Its preferred address plus length must be at most 2⁶⁴. For an application-relative offset `r`, the file offset is `start + r` and the preferred address is `address + r`.
+
+All map IDs are zero-based, in the order shown.
+
+| IDs | Values in order |
 | --- | --- |
-| Control panel | 1–32 entries of 96 bytes in document order. Six u32 values give kind, field offset, event ID, minimum, maximum and initial value. A 72-byte zero-padded UTF-8 caption follows. Kind IDs 1–6 mean button, slider, toggle, number, value and progress. Each binds an aligned u32 field. |
-| Pixel canvas | Zero controls. Two u32 values give width and height at directory offsets 152 and 156. The descriptor totals 96 bytes and the document begins at directory offset 160. The desktop image uses a canvas host. |
+| Desktop targets 0–5 | `macos-arm64`, `macos-x86_64`, `linux-arm64`, `linux-x86_64`, `windows-arm64`, `windows-x86_64` |
+| Bare targets 6–10 | `thumbv7m`, `rv32im`, `aarch64`, `x86_64`, `xtensa` |
+| Kinds 0–3 | `console`, `canvas`, `bare`, `image` |
+| Range types 0–4 | `code`, `function`, `data`, `memory`, `feature` |
 
-Nonempty titles contain up to 79 printable UTF-8 bytes. Control captions contain 1–71. The directory offsets above are relative to the magic, which can occur at a different file offset for each host. The canonical records contain all presentation declarations. The editor regenerates the descriptor from them.
+### Variable records
 
-The desktop editor chooses the smallest trusted blank host satisfying both capacities.
+Starting at offset **172**, read these records in order. Counts come from the fixed fields. In particular, range records precede check records.
 
-| Code bytes | Directory bytes including header and descriptor |
-| ---: | ---: |
-| 4,096 | 16,384 |
-| 65,536 | 524,288 |
-| 524,288 | 4,194,304 |
+1. One title string, up to 79 bytes.
+2. Dependency strings, each distinct, nonempty and at most 512 bytes.
+3. Range records.
+4. Check records.
+5. Requirements if flag bit 0 is set.
+6. Calibration if flag bit 1 is set. The map ends immediately after the last present field.
 
-The portable document limit exceeds the largest desktop slot. The encoder checks both capacities after generating instructions and the descriptor. A valid portable program can be too large for every installed desktop host.
+A **named record** consists of a name string, a note string of 0–1,024 bytes, a `u16` link count and that many `u16` zero-based range indices. Names match the entire ASCII pattern `[A-Za-z_][A-Za-z0-9_.:-]{0,190}` and are unique across ranges and checks. Each list has at most 256 links, with no duplicates or self-references. Forward links are valid. Every index must refer to a range.
 
-### Canonical document
+A **range** contains `u8 type`, `u32 offset`, `u32 size`, then one named record.
 
-The document starts with a 16-byte project ID, u8 word width 32 or 64, u8 entry-name length, reserved u16 zero and u32 count. Then come the entry path and 1–65,535 records in document order. The entire document is capped at 8 MiB. A record begins with its u32 total byte length, u8 opcode, u8 path length, u16 note length and u16 operand count. Path and note bytes precede operands. Each operand has a one-byte tag.
+- Code, function and data intervals may overlap. Their union must cover every application byte, with no gaps or bytes outside the application.
+- Memory offsets refer to the declared memory span. Memory intervals must fit that span and contribute nothing to file coverage.
+- All intervals have positive size and an exclusive upper bound. A feature uses zero in both wire fields and omits both fields in the editor's object representation. It must link to at least one range and have a path to a non-feature range. A cycle of features with no such path is invalid.
 
-Paths are case-sensitive ASCII, up to 191 bytes total with dot-separated identifiers of 1–63 characters. Each segment starts with a letter or underscore and continues with letters, digits or underscores. Use `module`, `module.member` and `module.function.step` for the three scopes. Notes are limited to 1,024 printable UTF-8 bytes. Lengths count bytes and there is no record padding.
+A **check** contains `u32 exit` in 0–255, `bytes[32] stdout_sha256`, a `u16` argument count, 0–16 nonempty argument strings of up to 256 bytes each, then one named record. The digest covers exact standard-output bytes. The editor reads checks as data. Explicit local execution additionally restricts arguments by kind.
 
-| Operand tag | Payload |
+## Optional records
+
+### Requirements, bit 0
+
+| Relative offset | Type | Field |
+| ---: | --- | --- |
+| 0 | `u64` | Minimum RAM in bytes, at most 2⁶³ − 1 |
+| 8 | `u16` | Minimum logical CPUs |
+| 10 | `u16` | Required feature count, at most 64 |
+| 12 | `u16` | Excluded CPU class count, at most 16 |
+| 14 | variable | GPU backend string, evidence note string, feature strings, then one raw 32-byte digest per excluded CPU class |
+
+Zero minima, empty strings and empty lists represent absent fields. At least one field must be present. Each feature and nonempty GPU backend matches `[a-z0-9][a-z0-9_.+-]{0,62}`. Both lists are sorted ascending and unique. The note is at most 512 bytes and is required for exclusions. Eligibility checks the target, available features, memory and CPU minima, GPU backend and exclusions.
+
+### Calibration, bit 1
+
+A calibration occupies **92 bytes**. It requires a desktop kind, a nonzero origin and 1–8 checks.
+
+| Relative offset | Type | Field |
+| ---: | --- | --- |
+| 0 | `bytes[32]` | Hardware class digest |
+| 32 | `bytes[32]` | Selected native file digest, identical to map bytes 48–79 |
+| 64 | `u64` | Baseline median in nanoseconds |
+| 72 | `u64` | Selected median in nanoseconds |
+| 80 | `u64` | Selected median absolute deviation in nanoseconds |
+| 88 | `u8` | Measured rounds, 5–31 |
+| 89 | `u8` | Wins, 0 through the round count |
+| 90 | `u8` | Candidate count including baseline, 2–6 |
+| 91 | `u8` | Selected index, zero-based and below the candidate count |
+
+Medians are positive. Deviation may be zero. All three are at most 120,000,000,000 ns. Index zero selects the baseline and requires equal medians. For another index, let `n` be rounds, `w` wins and `c` the candidate count. The reader requires all three inequalities.
+
+- `5w ≥ 4n`
+- `20 × (c − 1) × sum(binomial(n, k) for k = w…n) ≤ 2ⁿ`
+- `20 × median_ns ≤ 19 × baseline_ns + 20`, allowing for rounding
+
+The [measurement policy](sweatkit/pair_tune.py) applies additional checks to raw samples. The map records the result only. Editing a measured pair invalidates its calibration when the application or its descriptions change.
+
+**Class digests** use compact JSON solely as the hash input, with sorted object keys, ASCII escaping, no spaces between tokens, and UTF-8 encoding. The CPU class hashes the array `[target, processor, cpu_details, sorted_unique_features, translated_probe]`. The hardware class hashes `[cpu_class_hex, os_version, logical_cpus, ram_bytes, sorted_gpu_pairs]` where each GPU pair is `[name, backend]`. These are observed classes. A match cannot identify a physical unit, manufacturing lot or defects. Remeasure on the destination.
+
+## Native layouts
+
+### Whole image
+
+An `image` supplies the complete desktop file. Start is zero and length equals file size. The native file contains exactly one ASCII `SWT6:IMAGE:v1!!!` marker, wholly within the first 4,096 bytes. The marker declares the layout and confers no trust.
+
+File-backed mappings must cover the file from zero to EOF in order, without gaps or overlap, at preferred address `base + file_offset`. Mappings cannot be both writable and executable. Describe the header with a data range at zero ending no later than the entry. A function named `entry` starts at the OS entry offset, lies wholly in one executable mapping and ends before or at the signature boundary. ARM64 entry offsets must be divisible by four.
+
+| System | Layout accepted by the [image reader](sweatkit/pair_image.py) |
 | --- | --- |
-| 0 | Unsigned u64 |
-| 1 | u8 length and UTF-8 text such as a path or register |
-| 2 | u32 length and raw bytes |
+| Linux | Little-endian ELF64, executable or shared-object type, 64-byte header and 1–256 program headers of 56 bytes each. Use file-backed `PT_LOAD` extents. Entry offset equals `e_entry − base`. |
+| Windows | PE32+ executable, DLL flag clear, 1–96 sections, nonzero 64 KiB-aligned image base. File alignment is a power of two from 512 to 65,536. Section alignment is a power of two at least as large. Headers precede mapped sections. Entry offset equals the entry RVA. |
+| macOS | Thin 64-bit Mach-O executable, 1–512 load commands, `LC_SEGMENT_64` mappings, one `LC_MAIN` and one `LC_CODE_SIGNATURE`. The latter describes a signature ending at EOF. A data range must cover exactly that signature. The platform manages its bytes. |
 
-Integers retain the full eight-byte payload even in a 32-bit project. The editor accepts JSON transactions as transient input. `records` returns just the record stream. `edit --binary` replaces that stream while retaining the outer project metadata. MCP `pack` and `unpack` convert individual canonical records to and from hex. `ingest` inserts or replaces the rows in a concatenated packet. These conversions leave the wire format unchanged.
+### Fixed desktop host
 
-### SWT5 opcode directory
+For `console` and `canvas`, the [host reader](sweatkit/pair_host.py) selects the smallest matching slot of 4,096, 16,384, 65,536 or 524,288 bytes in the pinned host bank. The slot begins with the supplied application bytes and uses zero padding. Its first byte is the application entry. The map covers the supplied length. The reader checks the surrounding file against the pinned host, accounting for the descriptor and OS signature.
 
-The zero-based u8 opcode and positional operands follow the insertion order of [`FORMS`](sweatkit/modules.py). Preserve existing numbers when appending operations. Use `sweat api` under `native.operators` or MCP `describe` for a specific operand contract and word-width restrictions.
+The host's packed 160-byte descriptor has independent offsets.
 
-```text
-00–09  module fn const field window button slider toggle number value
-10–19  progress case native lit mov add sub mul and or
-20–29  xor addi subi shl shr sar not neg rev16 rev32
-30–39  rev64 z8 z16 s8 s16 s32 read write at8 put8
-40–49  jump jz jnz je jne jlt jge jslt jsge call
-50–59  ret nop fence asset udiv umod madd ror extract sum8
-60–69  fadd fsub fmul fdiv at16 at32 at64 put16 put32 put64
-```
+| Offset | Contents |
+| ---: | --- |
+| 0 | ASCII `SWEAT:ABI:00001!`, 16 bytes |
+| 16 | Four `u32` fields in order. Desktop target ID **plus one**, application length, zero, then 88 for console or 96 for canvas |
+| 32 | 32 zero bytes |
+| 64 | `u32` memory span followed by a zero `u32` |
+| 72 | UTF-8 title padded with zeros to 80 bytes |
+| 152 | `u32` width followed by `u32` height |
 
-| Decimal | Operation | Ordered operands | Meaning |
-| ---: | --- | --- | --- |
-| 70 | `bus` | `protocol address hz mode` | Declare an I²C or SPI stream. |
-| 71 | `pin` | `bus role level` | Set an auxiliary role to level 0 or 1. |
-| 72 | `pause` | `bus us` | Request a pause in microseconds. |
-| 73 | `send` | `bus bytes` | Send a nonempty literal. |
-| 74 | `transfer` | `bus bytes field count` | Send a prefix and store the requested reply at the field offset. |
-| 75 | `expect` | `bus field pattern mask` | Compare selected bits of the memory window. |
-| 76 | `sendmem` | `bus field count` | Send bytes from the field offset. |
-| 77 | `repeat` | `bus count bytes` | Send a literal pattern the specified number of times. |
-| 78 | `invoke` | `bus function` | Run a structured function on the same window. |
-| 79 | `register` | `field address access read_action write_action` | Associate a typed shadow field with an absolute peripheral address. |
-| 80 | `bitfield` | `reg lsb width access read_action write_action` | Declare a nonoverlapping slice and its policies within a register. |
-| 81 | `rdio` | `dst reg` | Read a register into a word register. |
-| 82 | `wrio` | `reg src` | Write a word register to a peripheral register. |
-| 83 | `wait_cycles` | `imm` | Wait for a cycle count, literal or named constant. |
-| 84 | `canvas` | `width height caption` | Declare the persistent pixel surface. |
-| 85 | `service` | `interface method event field count` | Bind an event ID to an interface, method and mailbox. |
-| 86 | `seed` | `field bytes` | Initialize a byte range once at interaction start. |
+Only a canvas has a title or dimensions. Each canvas dimension is 1–4,096. Its RGBA pixels occupy the first `4 × width × height` bytes of the memory span. All other kinds require empty title and zero dimensions.
 
-Operations 81–83 are function steps. The other rows in this table are module members. Bus streams take their order from the subsequence referencing the same bus. The [device guide](DEVICES.md) gives adapter and transfer limits. `rdio` and `wrio` use a shadow window in simulation and absolute addresses in supported freestanding images. `wait_cycles` takes 1–1,073,741,823 cycles in a 32-bit project. It needs Xtensa CCOUNT or an accessible RV32IM machine-mode cycle counter. Simulation accounts for cycles without sleeping.
+### Bare image
 
-### Mapping bytes to behavior
+Only bare targets use `bare`. The flat file consists entirely of supplied bytes. Start is zero, length equals file size and the preferred address is the declared load address. For `thumbv7m`, `rv32im` and `xtensa`, load address plus length must fit within 2³². Device startup and placement remain the author's responsibility.
 
-For example, the constant `scale.gain` with value 2 and no note has this exact 29-byte record.
+## Checking an implementation
 
-```text
-1d 00 00 00 02 0a 00 00 01 00
-73 63 61 6c 65 2e 67 61 69 6e
-00 02 00 00 00 00 00 00 00
-```
-
-The first ten bytes are the record header. The next ten spell the path. Byte 20 is the integer tag and bytes 21–28 hold its value. In the 755-byte portable meter example the record begins at file offset 460, so the low byte is at 481. Setting bit 0 changes the multiplier to 3. A consistent edit also updates the expected case and recomputes integrity data.
-
-The editor reconstructs ranges from the selected artifact. `sweat context FILE --offset N` uses an absolute file offset. `--pc N` counts bytes from the start of generated text. In MCP, `at(address=A, base=B)` uses the caller's text base to obtain that relative PC. A portable snapshot has no native code offsets. An object section offset is still relative to its file until a linker places it. A physical register address is a separate address space. The [RAM and partition maps](DEVICES.md#reading-an-address) account for their own headers and loader bytes.
-
-`layout` and `at` distinguish record operands, generated instructions, derived data and host regions. A structured `patch` requires expected bytes, an equal-length replacement within one supported span and an unambiguous owning edit. Instruction changes must reproduce the requested bytes through the encoder. Re-query after saving because changes to record sizes, branches, host slots or signatures can move offsets.
-
-### Calling convention and constraints
-
-The logical ABI is `word(a,b,memory,n)`. Word width is per document. The buffer pointer is held separately. `r0` starts as a, `r1` as b, and `n` is the read-only byte length. `r2` through `r5` must be initialized. A call shares the window, returns r0 and invalidates r1–r5. A function ends in a return or an unconditional jump. Calls must be acyclic with depth at most 64. Every register read must be initialized on all incoming paths.
-
-Static fields must be naturally aligned and fit the maximum 8 MiB window. The caller must supply at least the declared span. Indexed operations use element indices. An out-of-bounds indexed load yields zero. An out-of-bounds store is ignored. Branches target steps in the same function. The native entry is first, followed by other functions in declaration order. On-chip instructions can use different physical register bindings, shown in context. A `native` function contains only opaque, ISA-specific bytes and is restricted to freestanding output. Its behavior is outside the simulator's guarantees.
-
-A `case` holds two input words, input bytes, expected result and optional expected final bytes. Its input must cover the declared span. A nonempty final buffer has exactly the input length. The span accounts for declared fields, bus operations, pixel storage, mailboxes and seeds.
-
-### Host memory contracts
-
-**Canvas.** A frame starts with `r0` equal to the one-based frame number and `r1` equal to the held-button mask. The first `4 × width × height` bytes are persistent, tightly packed RGBA pixels in top-left row order. The remaining bytes can hold application state. Each dimension is 1–4096 and the entire window must fit in 8 MiB. A `put32` index is `y × width + x` and the word is `0xAABBGGRR`. Presentation ignores alpha. The native host retains pixels between frames. See [canvas input and capture](CANVAS.md).
-
-**Service.** The interface uses identifier paths and the method is one identifier. Each event is a distinct, positive u32. The mailbox starts at an aligned u32 field. Relative offsets 0 and 4 hold little-endian u32 payload length and response status. Offset 8 begins the payload of at most `count` bytes. Capacity can be zero. Mailboxes can share exactly the same range or be disjoint.
-
-**Seed and turn order.** A seed contains a nonempty byte string at the referenced field offset. Seeds require at least one service and cannot overlap each other. The [interaction host](PROVIDERS.md) zeroes the window, applies seeds once, then calls the entry with both words zero. Returning zero finishes. A declared event requests a service. The host writes the reply, clears unused payload bytes and calls again with the event ID and reply length. Other memory persists. A plain numeric launch bypasses this protocol. The portable document contains the declarations and seed bytes. Operator grants and live replies remain external.
-
-### Revisions
-
-The portable revision is SHA-256 over `raw`, a zero byte and the canonical portable file. Platform fields and signing are absent from this identity. The exact artifact hash covers the complete saved file. The optional local store records portable snapshots and parent events. Application images have no embedded journal.
-
-
-## SWT4 ABI 1
-
-A desktop program carries a native host and one 32,768-byte portable page. A standalone portable download contains the page alone. The page offset varies across images. Locate the 16-byte magic in the trusted template. All integers are little endian. The semantic map is also the executable's program data. A separate source tree or sidecar is unnecessary.
-
-| Byte offset in page | Size | Field |
-|---|---:|---|
-| 0 | 16 | `SWT4:PORTABLE:v1` |
-| 16 | 4 | Target number, one-based in `sweat api` order |
-| 20 | 4 | Byte sum kernel, 0 linear, 1 four-way, 2 packed |
-| 24 | 4 | Metal presentation request, 0 or 1 |
-| 28 | 4 | Document length in bytes |
-| 32 | 32 | SHA-256 of bytes 16 through 31 followed by the document |
-| 64 | 16 | Random project identity |
-| 80 | 32 | Reserved, zero in snapshot files. Legacy parent digest |
-| 112 | 32 | Reserved, zero in snapshot files. Legacy merge digest |
-| 144 | 16 | Four u32 fields for width, height, node count and output ID |
-| 160 | 64 × count | Current records in increasing ID order |
-| After records | Variable | Zero padding in snapshot files. Older files may contain a validated journal |
-
-The document starts at 64. A record is `<IHH6IQ24s` in Python struct notation. The ID is a nonzero u32. The opcode and arity are u16. Six u32 slots carry ordered input IDs, followed by a u64 immediate at record offset 32 and a printable UTF-8 label up to 24 bytes at offset 40. Zero-fill unused space. Only constant and state accept immediates. Labels are data and affect revision identity. Obtain the exact wire order, effects and argument names from `sweat api`. For existing programs, `inspect` returns absolute file offsets and dependency edges. `pick` reports offsets in its local replay image.
-
-### Evaluation
-
-The host evaluates all records once per frame in ascending order. All ordinary dependencies must have smaller IDs. State can reference any existing node. All state reads see the old values until the frame ends, then all state updates take effect together. Frame numbering starts at one. Arithmetic wraps modulo 2^64. Shifts use the low six bits. Division by zero returns zero and remainder by zero returns the dividend. Comparisons return 0 or 1. Only signed_less interprets both arguments as signed for comparison. The select operation chooses the second input for a nonzero test. All operands are evaluated.
-
-The optional command-line number is unsigned decimal, default zero. Use --stdin for up to 8 MiB of binary input. Byte and word indexes are zero-based. Read overrun exits with status 3. Invalid host arguments or layout exit with 2. Output errors may exit with 4. stdout_byte writes the low eight bits in execution order and suppresses normal numeric output. A numeric program normally prints the output node's value at the final frame.
-
-A canvas starts black each frame. Colors are 0xRRGGBB. Coordinates are signed, relative to the top left. Rectangles exclude their right and bottom edges, circles include their boundary, and later drawings cover earlier ones. Centers outside ±65536 and dimensions or radii over 65536 are ignored. Canvas operations return zero. Output is a native Mac window or P6 PPM. Use --frame N for the final image after N frames. Input mask bits 0 through 9 are Left, Right, Up, Down, Space, W, S, A, D and Return. Escape closes interactive windows.
-
-### Current snapshots and external history
-
-New files use ABI 1 with a document length of exactly 96 + 64 × record count. Both former ancestry fields are zero. The remainder of the page is zero padding. File size stays fixed so native offsets and host packs are stable. The page has no path or reference to a history database.
-
-The logical revision is SHA-256 over the ASCII domain `SWT4:logical`, one zero byte and the current document. The document includes the project ID, zero reserved fields, canvas, output, labels and records. An artifact ID hashes the entire executable. Neither digest establishes authorship.
-
-The separate Sweat History store deduplicates canonical documents by logical revision. Events reference parent events, optional merged revisions and timestamps. Local file associations choose a branch. If a file moves, the most recent matching content in the same project supplies a fallback. Identical current content alone cannot distinguish two past timelines on a new machine. The editor uses validated graph data for recovery and rebuilds the native wrapper locally.
-
-### Legacy SWT4 read compatibility
-
-Older revisions include parent and merge digests in their logical hashes. Exact legacy verification retains the old encoding. New saves normalize the current document and archive the previous graphs externally.
-
-Each undo entry begins with the preceding revision's parent and merged digests, followed by its width, height, output and changed-record count as u32 fields. Bit 31 of the count marks compact entries. For each changed ID, store its previous 64-byte record or an ID and u16 0xffff to remove a newly added record. IDs increase strictly within each delta. Older noncompact entries used a zero-filled tail after the ID for deletion. Reconstruction validates each parent digest. A checkpoint ends the journal with the 16 ASCII bytes `SWT4:CHECKPOINT!` and retains the unsupplied parent digest. Older revisions remain in the archived file. A merged parent is a reference only.
-
-### Limits and trust
-
-- 1–256 records. The legacy reader accepts up to 500 embedded revisions within the page size. External history capacity depends on available local storage.
-- At most 4,096 pixels per axis and 4,194,304 pixels total. Standalone replay supports 1–100,000 frames. Editor picking limits replays to 10,000 frames, 500 million frame-pixels and ten seconds.
-- Readers accept regular files up to 16 MiB. Unsupported operations, bad references, invalid UTF-8, corrupt history and unsupported targets fail closed. A freshly created image uses a trusted local pack and only the validated records from its input. Raw incoming host bytes are never installed by adapt.
-- Inspect checks the data page. Verify reconstructs the image from the installed host and compares all bytes, including legacy journals where present and the local ad hoc signature on macOS. This can reject an older legitimate host. Adapt into a fresh file to move to a new pack. Direct OS launch has no editor verification step.
+The [map reader and writer](sweatkit/pair_format.py) and [profile records](sweatkit/pair_profile.py) define the binary encoding. The [whole-image tests](tests/test_pair_image.py) check all six desktop layouts, malformed files, map binding and the local Probe. Verify both file hashes and the native layout before relying on any mapped offset.

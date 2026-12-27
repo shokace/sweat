@@ -19,3 +19,4 @@ __pycache__/
 *.ppm
 *.swt.exe
 *.tar.gz
+*.sweat-lock/

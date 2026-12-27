@@ -1,3 +1,9 @@
 #!/usr/bin/env python3
-from sweatkit.cli import main
+"""The editor reads and writes binary data. Application bytes never enter Python as source."""
+import sys
+
+sys.dont_write_bytecode = True
+
+from sweatkit.pair_cli import main
+
 raise SystemExit(main())

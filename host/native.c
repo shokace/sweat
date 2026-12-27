@@ -5,7 +5,7 @@ typedef unsigned int U32;
 typedef unsigned long long U64;
 extern U64 swt_entry(U64 a, U64 b, U8 *buffer, U64 length);
 static const volatile U8 directory[MAP_SIZE] __attribute__((used, aligned(16))) =
-    "SWT5:MODULES:v1!";
+    "SWT6:HOST:EMPTY!";
 #define SWT_MAX_WINDOW (8u << 20)
 static U8 buffer[SWT_MAX_WINDOW] __attribute__((aligned(64)));
 static U32 word(U32 i) {

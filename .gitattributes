@@ -1,0 +1,4 @@
+*.py text eol=lf
+*.md text eol=lf
+*.zip binary
+/sweat text eol=lf

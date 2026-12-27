@@ -4,7 +4,6 @@ import hashlib
 import io
 import json
 import subprocess
-import sys
 import tempfile
 import unittest
 import zipfile
@@ -18,8 +17,7 @@ from sweatkit import updates as up
 def fixture(version, extra=None):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w") as archive:
-        archive.writestr(up.ABI + "/sweat.pyc", version)
-        archive.writestr("cp000/not-installed", b"unrelated")
+        archive.writestr("sweat", version)
         archive.writestr("skills/sweat/SKILL.md", b"skill")
         archive.writestr("LICENSE", b"license")
         archive.writestr("NOTICE", b"notice")
@@ -37,24 +35,13 @@ def fixture(version, extra=None):
 
 
 class TestPackaging(unittest.TestCase):
-    def test_build_inputs_are_independent_of_checkout_name(self):
-        names = ["sweat", "sweatkit/example.py"]
-        results = []
-        with tempfile.TemporaryDirectory() as td:
-            for name in ("sweat", "renamed checkout", "example"):
-                base = Path(td).resolve() / name
-                (base / "sweatkit").mkdir(parents=True)
-                for file in names:
-                    (base / file).write_bytes(b"names = ('sweat', 'example')\n")
-                with patch.multiple(
-                    web_release, source=base, PYTHON=names, DATA=[], relative=base.joinpath
-                ):
-                    output = web_release.compile_one(sys.executable)
-                self.assertEqual(len(output), 2)
-                self.assertTrue(all(str(base).encode() not in item for item in output.values()))
-                results.append(output)
-        self.assertEqual(results[0], results[1])
-        self.assertEqual(results[0], results[2])
+    def test_kit_contains_exact_unmodified_editor_files(self):
+        data = web_release.files()
+        self.assertIn("packs/hosts-v1.zip", data)
+        for file in web_release.PYTHON:
+            self.assertEqual(data[file], web_release.relative(file).read_bytes())
+        self.assertFalse(any(f.endswith((".pyc", ".swt", ".exe")) for f in data))
+        self.assertFalse(any(f.startswith(("cp3", "compat/")) for f in data))
 
 
 class TestUpdates(unittest.TestCase):
@@ -78,7 +65,7 @@ class TestUpdates(unittest.TestCase):
         self.addCleanup(test.stop)
 
     def self_test(self, folder, version):
-        self.assertEqual((folder / "sweat.pyc").read_bytes(), version.encode())
+        self.assertEqual((folder / "sweat").read_bytes(), version.encode())
         self.assertFalse((folder / "not-installed").exists())
 
     def current(self):
@@ -100,7 +87,7 @@ class TestUpdates(unittest.TestCase):
         previous = pointer.read_bytes()
         launcher = self.cli.read_bytes()
         entry = str(self.root / "launch.py")
-        self.assertEqual(up.stable_entry(first / "sweat.pyc"), entry)
+        self.assertEqual(up.stable_entry(first / "sweat"), entry)
         self.assertEqual(up.update(first, "0.9.9", check=True)["status"], "available")
         self.fetch.assert_called_once_with("latest.json", 4096)
         self.assertEqual(pointer.read_bytes(), previous)
@@ -108,7 +95,7 @@ class TestUpdates(unittest.TestCase):
         second = self.current()
         self.assertEqual(updated["status"], "updated")
         self.assertNotEqual(first, second)
-        self.assertEqual(up.stable_entry(second / "sweat.pyc"), entry)
+        self.assertEqual(up.stable_entry(second / "sweat"), entry)
         self.assertEqual(self.cli.read_bytes(), launcher)
         self.assertEqual(up.update(second, "0.10.0")["status"], "current")
         self.assertEqual(self.current(), second)
@@ -143,7 +130,7 @@ class TestUpdates(unittest.TestCase):
     def test_bad_path_or_symbolic_link_never_reaches_native_test(self):
         link = zipfile.ZipInfo("skills/out")
         link.external_attr = 0o120777 << 16
-        for path in [up.ABI + "/../out", "packs/../out", "skills/C:\\data", link]:
+        for path in ["sweatkit/../out", "sweatkit/tool.pyc", "cp39/sweat.pyc", "packs/../out", "skills/C:\\data", link]:
             release, data = fixture("1.0.0", path)
             self.archive.write_bytes(data)
             with self.assertRaisesRegex(ValueError, "bundle path"):
@@ -165,7 +152,7 @@ class TestUpdates(unittest.TestCase):
 
     def test_rollback_rejects_modified_kit(self):
         first, second = self.upgrade()
-        (first / "sweat.pyc").write_bytes(b"changed")
+        (first / "sweat").write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "changed"):
             up.update(second, "0.10.0", rollback=True)
         self.assertEqual(self.current(), second)

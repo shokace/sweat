@@ -1,80 +1,42 @@
-"""Shared release allowlist. No program, workspace, cache or history traversal."""
+"""Release allowlist for the direct native editor. No user programs or compatibility kit."""
 
-from . import images, native
-from .modules import SIZES, TARGETS, check
+from pathlib import Path
 
+from . import pair_host, pair_image
+from .pair_format import SLOTS, TARGETS, require, sha
+
+HOME = Path(__file__).resolve().parents[1]
 MODULES = (
     "__init__",
-    "address",
-    "author",
-    "bus",
-    "cli",
-    "code_mode",
-    "device",
-    "device_compute",
     "direct",
-    "distribution",
-    "esp_bus",
-    "esp_gpio",
-    "esp_map",
-    "esp_entry",
-    "esp_probe",
-    "esp_ram",
     "hardware",
-    "history",
-    "images",
-    "inverse",
-    "linux_bus",
-    "machine",
-    "mcp_binary",
-    "mcp_catalog",
-    "mcp_env",
-    "mcp_graph",
     "mcp_stdio",
-    "micro",
-    "mmio",
-    "model",
-    "modules",
-    "native",
-    "native_cli",
-    "network",
-    "objects",
-    "onboard",
-    "peripherals",
-    "platforms",
-    "portable_abi",
-    "providers",
-    "reactor",
-    "register_maps",
-    "runtime",
-    "semantics",
-    "session",
-    "sim",
-    "starters",
-    "svd",
-    "svd_bind",
-    "target_profile",
-    "translate",
-    "tuning",
+    "pair",
+    "pair_checks",
+    "pair_cli",
+    "pair_env",
+    "pair_format",
+    "pair_host",
+    "pair_image",
+    "pair_io",
+    "pair_live",
+    "pair_mcp",
+    "pair_profile",
+    "pair_review",
+    "pair_select",
+    "pair_tune",
+    "pair_workspace",
     "updates",
-    "vault",
-    "web_panel",
-    "wire",
-    "xtensa",
-    "xtensa_inverse",
 )
-PYTHON = ["sweat", *["sweatkit/" + n + ".py" for n in MODULES]]
-DATA = ["sweatkit/mcp.lock", "sweatkit/esp.lock"]
+PYTHON = ["sweat", *["sweatkit/" + name + ".py" for name in MODULES]]
+DATA = []
 SKILL = [
-    "skills/sweat/" + n
-    for n in (
+    "skills/sweat/" + name
+    for name in (
         "SKILL.md",
         "agents/openai.yaml",
-        "references/mcp.md",
-        "references/devices.md",
-        "references/platforms.md",
-        "references/modules.md",
-        "references/graphs.md",
+        "references/pairs.md",
+        "references/pair_mcp.md",
     )
 ]
 LICENSES = ["LICENSE", "NOTICE"]
@@ -83,51 +45,22 @@ DOCS = [
     "README.md",
     "FEATURES.md",
     "RELEASE.md",
-    "docs/COMMANDS.md",
-    "docs/OPERATIONS.md",
-    "docs/PLATFORM-INDEX.md",
     "ARCHITECTURE.md",
     "MCP.md",
     "FORMAT.md",
     "VALIDATION.md",
-    "DEVICES.md",
-    "DEVICE_MAPS.md",
-    "PLATFORMS.md",
-    "CANVAS.md",
-    "PROVIDERS.md",
-    "TARGETS.md",
-    "bench/CODE_MODE.md",
-    "bench/NATIVE.md",
 ]
 SOURCES = [
-    "build_reference.py",
-    "build_hosts.py",
-    "build_devices.py",
-    "build_native.py",
-    "web_release.py",
+    "support/README.md",
     "install.py",
     "package.py",
-    "tests/panel-browser.cjs",
-    "tests/bridge.cpp",
-    "tests/device_compute.cpp",
-    "tests/device_runner.cpp",
-    "host/SweatBridge/README.md",
-    "host/native_canvas.h",
-    "host/sweat_service.h",
-    "tests/service_caller.c",
-    "host/SweatBridge/SweatBridge.ino",
-    "host/SweatBridge/bridge.h",
-    "host/SweatBridge/esp_hardware.h",
-    "host/SweatDevice/SweatDevice.ino",
-    "host/SweatDevice/runner.h",
-    "host/SweatDevice/compute.h",
-    "host/SweatDevice/partitions.csv",
-    "tests/reference/esp_ram/xtensa.S",
-    "tests/reference/esp_ram/rv32im.S",
+    "web_release.py",
+    "sweatkit/distribution.py",
+    "tests/release_check.py",
     *[
         "host/" + name
         for name in (
-            "standalone.c",
+            "native_canvas.h",
             "linux_io.h",
             "window.h",
             "kernel32.def",
@@ -139,92 +72,50 @@ SOURCES = [
     *[
         "tests/" + name + ".py"
         for name in (
-            "test_address",
-            "test_direct",
-            "test_devices",
-            "test_device_compute",
-            "test_device_runner",
-            "test_esp_bus",
-            "test_inverse",
-            "test_linux_bus",
-            "test_peripherals",
-            "test_semantics",
-            "test_environment",
-            "test_modules",
-            "emulated_hosts",
-            "emulated_native",
-            "test_code_mode",
-            "test_mcp_graph",
-            "test_mcp_stdio",
-            "test_platforms",
-            "test_platform_catalog",
-            "test_portable_abi",
-            "test_svd",
-            "test_svd_bind",
-            "test_register_maps",
-            "test_target_api",
-            "test_native_canvas",
-            "test_providers",
-            "test_reactor",
-            "test_target_profile",
-            "test_avx",
-            "test_tuning",
+            "test_pair",
+            "test_pair_env",
+            "test_pair_select",
+            "test_pair_guard",
+            "test_pair_hardware",
+            "test_pair_profile",
+            "test_pair_tune",
+            "test_pair_image",
+            "test_pair_live",
+            "test_pair_mcp",
+            "test_pair_mcp_review",
+            "test_pair_mcp_transport",
+            "test_pair_port",
             "test_updates",
-            "test_xtensa",
-            "test_xtensa_inverse",
-            "test_esp_ram",
-            "test_esp_gpio",
-            "test_esp_entry",
-            "test_esp_flash",
-        )
-    ],
-    *[
-        "bench/" + name
-        for name in (
-            "run.py",
-            "code_mode.py",
-            "measure.c",
-            "compare.c",
-            "compare.rs",
-            "hand_arm64.S",
-            "hand_x86_64.S",
         )
     ],
 ]
-RESULTS = (
-    [
-        "bench/results/esp32-letterboard.json",
-        "bench/results/esp32-gpio2.json",
-        "bench/results/esp32-loop.json",
-        "bench/results/esp32-loop-fast.json",
-    ]
-    + ["bench/results/linux-epyc-" + name + ".json" for name in ("avx2", "two-way", "unrolled")]
-    + ["bench/results/apple-m1-" + name + ".json" for name in ("pairwise", "baseline", "dotprod")]
-)
+RESULTS = []
 
 
 def relative(name):
-    path = images.HOME / name
-    check(path.is_file() and path.resolve() == path, "unavailable or redirected kit input " + name)
+    path = HOME / name
+    require(
+        HOME in path.parents and path.is_file() and path.resolve() == path,
+        "unavailable or redirected kit input " + name,
+    )
     return path
 
 
-def packs(require_all=False):
-    found = []
-    inputs = ["packs/manifest.json", "packs/native/manifest.json"]
+def packs(require_all=True):
+    path = "support/hosts-v1.zip"
+    require(
+        sha(relative(path).read_bytes()) == pair_host.BANK_SHA256,
+        "startup bank digest mismatch",
+    )
     for target in TARGETS:
-        if not (images.PACKS / target).is_file():
-            check(not require_all, "missing " + target)
-            continue
-        images.template(target)
-        found.append(target)
-        inputs.append("packs/" + target)
-        for size in range(len(SIZES)):
-            native.template(target, size)
-            inputs.append(f"packs/native/{target}-{size}")
-            canvas = f"packs/native/{target}-{size}-canvas"
-            if require_all or (images.HOME / canvas).is_file():
-                native.template(target, size, True)
-                inputs.append(canvas)
-    check(found, "prepare both blank host families before packaging")
-    return found, inputs
+        for capacity in SLOTS:
+            for kind in ("console", "canvas"):
+                pair_host.template(target, kind, capacity)
+    samples = "support/probes-v1.zip"
+    require(
+        sha(relative(samples).read_bytes()) == pair_image.PROBES_SHA256,
+        "example digest mismatch",
+    )
+    for target in TARGETS:
+        pair_image.example(target)
+    return list(TARGETS), [path, samples]

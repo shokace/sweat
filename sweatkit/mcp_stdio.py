@@ -11,7 +11,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 
-from .modules import VERSION
+from . import VERSION
 
 MODERN = "2026-07-28"
 # The intervening 2025-03-26 revision mandates JSON-RPC batch frames.
@@ -54,6 +54,22 @@ def _object(pairs):
     return obj
 
 
+def parse_json(data):
+    """Decode a strict UTF-8 data batch or a single JSON-RPC frame."""
+    message = json.loads(
+        data.decode("utf-8"),
+        parse_int=_integer,
+        parse_float=_number,
+        parse_constant=_number,
+        object_pairs_hook=_object,
+    )
+    # json.loads accepts unpaired escaped UTF-16 surrogates. Reject them
+    # before a callback could publish edits we cannot describe in UTF-8.
+    if b"\\ud" in data or b"\\uD" in data:
+        _compact(message).encode()
+    return message
+
+
 def _frames(reader):
     while True:
         line = reader.readline(MAX_LINE + 1)
@@ -65,17 +81,7 @@ def _frames(reader):
             yield _BAD_FRAME
             continue
         try:
-            message = json.loads(
-                line.decode("utf-8"),
-                parse_int=_integer,
-                parse_float=_number,
-                parse_constant=_number,
-                object_pairs_hook=_object,
-            )
-            # json.loads accepts unpaired escaped UTF-16 surrogates. Reject them
-            # before a callback could publish edits we cannot describe in UTF-8.
-            if b"\\ud" in line or b"\\uD" in line:
-                _compact(message).encode()
+            message = parse_json(line)
         except (ValueError, RecursionError):
             yield _BAD_FRAME
         else:

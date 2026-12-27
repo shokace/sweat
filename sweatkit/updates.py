@@ -26,7 +26,7 @@ MAX_BYTES = 64 << 20
 MARKER = "Sweat managed launcher"
 WINDOWS = os.name == "nt"
 ABI = f"cp{sys.version_info.major}{sys.version_info.minor}"
-ENTRY = b"""# Sweat managed launcher, v1. The installer atomically switches current.json.
+ENTRY = b"""# Sweat managed launcher, v2. The installer atomically switches current.json.
 import json, re, runpy, sys
 from pathlib import Path
 root = Path(__file__).resolve().parent
@@ -38,7 +38,8 @@ if active["abi"] != "cp%d%d" % sys.version_info[:2]:
     raise SystemExit("Python has changed. Run the current Sweat installer again.")
 kit = root / name
 sys.path.insert(0, str(kit))
-runpy.run_path(str(kit / "sweat.pyc"), run_name="__main__")
+sys.dont_write_bytecode = True
+runpy.run_path(str(kit / "sweat"), run_name="__main__")
 """
 
 
@@ -132,9 +133,9 @@ def launcher(prefix):
 
 
 def launch_text(root):
-    command = [sys.executable, "-I", str(root / "launch.py")]
+    command = [sys.executable, "-IB", str(root / "launch.py")]
     if WINDOWS:
-        args = ('"' + command[0] + '" -I "' + command[2] + '"').replace("%", "%%")
+        args = ('"' + command[0] + '" -IB "' + command[2] + '"').replace("%", "%%")
         return (
             "@echo off\r\nrem "
             + MARKER
@@ -206,13 +207,11 @@ def unpack(data, folder):
             require(len(archive.infolist()) <= 1024, "Unexpected number of archive entries")
             for item in archive.infolist():
                 name = item.filename
-                if name.startswith(ABI + "/"):
-                    name = name[len(ABI) + 1 :]
-                elif not name.startswith(("packs/", "skills/")) and name not in (
-                    "LICENSE",
-                    "NOTICE",
-                ):
-                    continue
+                require(
+                    name in ("sweat", "LICENSE", "NOTICE", "packs/hosts-v1.zip", "packs/probes-v1.zip")
+                    or re.fullmatch(r"sweatkit/[a-z_]+\.py", name)
+                    or name.startswith("skills/sweat/"), "Invalid bundle path"
+                )
                 require(
                     all(re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", s) for s in name.split("/"))
                     and not stat.S_ISLNK(item.external_attr >> 16),
@@ -227,12 +226,12 @@ def unpack(data, folder):
                     out.write(archive.read(item))
     except zipfile.BadZipFile as err:
         raise ValueError("Invalid archive") from err
-    for name in ("sweat.pyc", "LICENSE", "NOTICE", "skills/sweat/SKILL.md"):
+    for name in ("sweat", "LICENSE", "NOTICE", "skills/sweat/SKILL.md"):
         require((folder / name).is_file(), "Missing " + name)
 
 
 def test(folder, expected):
-    cmd = [sys.executable, "-E", "-s", str(folder / "sweat.pyc")]
+    cmd = [sys.executable, "-EB", "-s", str(folder / "sweat")]
     with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
         env = dict(os.environ, SWEAT_HISTORY="off", SWEAT_HISTORY_DIR=tmp, SWEAT_CACHE=tmp)
 
@@ -244,16 +243,10 @@ def test(folder, expected):
             "Wrong kit version",
         )
         run(*cmd, "targets")
-        suffix = ".swt.exe" if WINDOWS else ".swt"
-        graph, sensor = (str(Path(tmp) / (s + suffix)) for s in ("test", "sensor"))
-        run(*cmd, "init", graph)
-        require(run(graph, "42").strip() == b"42", "Native graph test failed")
-        run(*cmd, "new", sensor, "--template", "sensor")
-        require(
-            run(sensor, "--stdin", data=b"\x01\x2c").strip() == b"600",
-            "Native module test failed",
-        )
-        run(*cmd, "verify", sensor)
+        probe = json.loads(run(*cmd, "selftest"))
+        require(probe.get("verified") and probe.get("standalone") and
+                probe.get("changed_application_bytes") == 1 and
+                probe.get("outputs") == [42, 28], "Native pair test failed")
 
 
 def describe(root, current, action):
@@ -297,8 +290,9 @@ def install(prefix, release, archive=None, expected=None):
         root.resolve() == root and exe.parent.resolve() == exe.parent,
         "Use a direct installation path",
     )
-    require(read(entry) in (None, ENTRY), "Unmanaged Sweat entry point")
+    require(read(entry) in (None, ENTRY), "Another version already occupies this prefix. Use a fresh --prefix for Sweat 0.8.")
     before = state(root)
+    require(before is not None or prior is None, "A different installation occupies this prefix. Use a new --prefix.")
     require(expected is None or expected == before, "Installation changed. Check again.")
     old = before["current"] if before else None
     if old:
@@ -371,7 +365,7 @@ def install(prefix, release, archive=None, expected=None):
 
 def stable_entry(path):
     entry = Path(path)
-    if entry.name == "sweat.pyc" and entry.parent.name.startswith("kit-"):
+    if entry.name == "sweat" and entry.parent.name.startswith("kit-"):
         boot = entry.parent.parent / "launch.py"
         if read(boot) == ENTRY:
             return str(boot)
@@ -379,7 +373,7 @@ def stable_entry(path):
 
 
 def update(home, installed, check=False, rollback=False, expect=None):
-    managed = (home / "sweat.pyc").is_file() and home.name.startswith("kit-")
+    managed = (home / "sweat").is_file() and home.name.startswith("kit-") and read(home.parent / "launch.py") == ENTRY
     if not managed:
         require(
             check,

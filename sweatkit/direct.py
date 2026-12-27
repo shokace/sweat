@@ -2,30 +2,27 @@
 
 Each step invokes one existing host capability. A bound result can be passed
 unchanged (or selected by an explicit key path) into another call. No tool
-input becomes a callable, a plan, an executable or a publish operation.
+input becomes a callable, a plan or a publish operation.
 """
 
-import json
 import re
 
 from . import mcp_stdio
-from .model import check
 
 MAX_BATCH = 256 << 10
 MAX_OPS = 512
 LABEL = re.compile(r"[A-Za-z_][A-Za-z_0-9]{0,47}")
 
 
+def check(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
 def parse(data):
     check(len(data) <= MAX_BATCH, "direct input exceeds 256 KiB")
     try:
-        return json.loads(
-            data.decode("utf-8"),
-            parse_float=mcp_stdio._number,
-            parse_int=mcp_stdio._integer,
-            parse_constant=mcp_stdio._number,
-            object_pairs_hook=mcp_stdio._object,
-        )
+        return mcp_stdio.parse_json(data)
     except (ValueError, RecursionError):
         raise ValueError("use a JSON array with distinct object keys") from None
 
