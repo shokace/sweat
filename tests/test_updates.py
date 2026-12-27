@@ -4,12 +4,14 @@ import hashlib
 import io
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+import web_release
 from sweatkit import updates as up
 
 
@@ -32,6 +34,27 @@ def fixture(version, extra=None):
         "sha256": digest,
         "archive": "sweat-" + digest[:16] + ".zip",
     }, data
+
+
+class TestPackaging(unittest.TestCase):
+    def test_build_inputs_are_independent_of_checkout_name(self):
+        names = ["sweat", "sweatkit/example.py"]
+        results = []
+        with tempfile.TemporaryDirectory() as td:
+            for name in ("sweat", "renamed checkout", "example"):
+                base = Path(td).resolve() / name
+                (base / "sweatkit").mkdir(parents=True)
+                for file in names:
+                    (base / file).write_bytes(b"names = ('sweat', 'example')\n")
+                with patch.multiple(
+                    web_release, source=base, PYTHON=names, DATA=[], relative=base.joinpath
+                ):
+                    output = web_release.compile_one(sys.executable)
+                self.assertEqual(len(output), 2)
+                self.assertTrue(all(str(base).encode() not in item for item in output.values()))
+                results.append(output)
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0], results[2])
 
 
 class TestUpdates(unittest.TestCase):

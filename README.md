@@ -45,7 +45,7 @@ Your terminal → Sweat CLI ─────────────────�
 
 ## Get started
 
-**[Get the desktop kit](https://sweat-lang.org/install/).** You can [copy a setup prompt for your AI](https://sweat-lang.org/#install) or review and run the [installer](https://sweat-lang.org/install.py) in a fresh directory. It includes the editor, two MCP tools, the skill and blank hosts for macOS, Linux and Windows on x86-64 and ARM64. Start with `sweat hardware`, `sweat targets` and `sweat templates`. The [release guide](RELEASE.md) lists the checksums and explains how to rebuild the distribution.
+**[Get the desktop kit](https://sweat-lang.org/install/).** You can [copy a setup prompt for your AI](https://sweat-lang.org/#install) or review and run the [installer](https://sweat-lang.org/install.py) in a fresh directory. The 3.37 MB [first public preview](https://github.com/shokace/sweat/releases/tag/v0.7.1) includes the editor, two MCP tools, the skill and blank hosts for macOS, Linux and Windows on x86-64 and ARM64. Start with `sweat hardware`, `sweat targets` and `sweat templates`. The [release guide](RELEASE.md) lists the checksums and explains how to rebuild the distribution.
 
 Installation and updates are explicit. Run `sweat update --check` to see the latest version and digest. Use `sweat update` to apply it or `sweat update --expect SHA256` to pin the digest you reviewed. If necessary, use `sweat update --rollback` to return to the previous compatible kit offline. Restart an open MCP session and refresh separately copied skills after switching. Your application files and their history stay separate.
 

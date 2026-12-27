@@ -31,6 +31,13 @@ def compile_one(python):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
     env["PYTHONHASHSEED"] = "0"
     with tempfile.TemporaryDirectory() as tmp:
+        # Path components interned by pathlib affect how older CPython
+        # versions serialize matching constants. Use the same relative
+        # layout for every checkout, including the project directory.
+        project = Path(tmp) / "sweat"
+        (project / "sweatkit").mkdir(parents=True)
+        for file in PYTHON:
+            shutil.copyfile(relative(file), project / file)
         version = subprocess.check_output(
             [
                 str(Path(executable).absolute()),
@@ -46,8 +53,8 @@ for i,name in enumerate(sys.argv[3:]):
         doraise=True,optimize=0,invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
 print("%d%d"%sys.version_info[:2])
 """,
-                str(source),
-                tmp,
+                "./sweat",
+                ".",
                 *PYTHON,
             ],
             cwd=tmp,

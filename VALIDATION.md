@@ -2,7 +2,21 @@
 
 [Current cross-platform checks](https://github.com/shokace/sweat/actions/workflows/check.yml) · [Release guide](RELEASE.md)
 
-The measurements below are from earlier development runs. Historical commit and job identifiers describe the original experiments. Current checks run against the public repository.
+## Sweat 0.7.1 · First public preview
+
+The [tagged release](https://github.com/shokace/sweat/releases/tag/v0.7.1) carries the desktop editor, agent skill and 42 blank hosts. The [release workflow](https://github.com/shokace/sweat/actions/runs/52111012534) passed on all three runners. Counts describe the primary test discovery pass and exclude separate follow-up jobs.
+
+| Runner | Passed | Skipped |
+| --- | ---: | ---: |
+| macOS ARM64 | 308 | 38 |
+| Linux x86-64 | 325 | 21 |
+| Windows x86-64 | 283 | 60 |
+
+Fresh runners on the same three platforms also fetched the 3,369,422-byte kit from the public site over HTTPS. They checked the installer digest, installed under an isolated prefix, checked for updates, listed both MCP tools, previewed a program without writing it, then created and ran the sensor. All returned 600. The [Summit verification record](https://sweat-lang.org/summit/verification.json) identifies the release archive and the matching raw RGB frame from each platform. Other desktop architectures have separate test coverage. Only the three combinations above were exercised in this live install check.
+
+Local Apple silicon checks covered CPython 3.9 through 3.14. A temporary 0.7.0 test build with the update protocol enabled upgraded to the published 0.7.1 archive, rolled back offline and upgraded again. The generated MCP configuration and a sample program's digest remained unchanged. The earlier preview installer predates this protocol. Use the current installer once to move to the managed desktop kit.
+
+Historical commit and job identifiers below describe earlier development runs.
 
 ## Sweat 0.7 · 27 December 2026
 
