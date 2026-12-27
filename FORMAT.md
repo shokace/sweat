@@ -115,6 +115,8 @@ The [measurement policy](sweatkit/pair_tune.py) applies additional checks to raw
 
 **Class digests** use compact JSON solely as the hash input, with sorted object keys, ASCII escaping, no spaces between tokens, and UTF-8 encoding. The CPU class hashes the array `[target, processor, cpu_details, sorted_unique_features, translated_probe]`. The hardware class hashes `[cpu_class_hex, os_version, logical_cpus, ram_bytes, sorted_gpu_pairs]` where each GPU pair is `[name, backend]`. These are observed classes. A match cannot identify a physical unit, manufacturing lot or defects. Remeasure on the destination.
 
+On Linux, CPU details can include counts of cache domains visible to the allowed CPUs. Changing affinity, kernel topology reporting or the probe version can change those digests. Review CPU exclusions and repeat measurements after such a change. Two CPU sets with identical class evidence can still have different performance.
+
 ## Native layouts
 
 ### Whole image

@@ -2,6 +2,17 @@
 
 The public framework uses Apache-2.0. Release only editor inputs on the explicit inventory in `sweatkit/distribution.py`. A checkout includes audited examples, frozen startup files and their provenance. Application pairs, working directories and machine identity data stay outside releases.
 
+## Verify the 0.8.0 website downloads
+
+Check the SHA-256 of each file before opening it. The current `install.py` alias can move to a later version. For a fixed release, use the versioned installer and archive below. The installer accepts the ZIP with `--archive PATH` for offline installation.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| [install-0.8.0.py](https://sweat-lang.org/downloads/install-0.8.0.py) | 16,857 | `287d4f2909e660b934b2dd95eafd4a30aca9f14640d36cb2bf99554a4713be28` |
+| [sweat-e07c27bd763c5968.zip](https://sweat-lang.org/downloads/sweat-e07c27bd763c5968.zip) | 354,079 | `e07c27bd763c5968c46dca971470e6f7540608383948eeca8e20d6428c637d48` |
+
+The reviewed ZIP was created with CPython 3.14.4 and zlib 1.3.1. These hashes apply to the website downloads. Source checkout archives have a different inventory.
+
 ## Verify from a clean checkout
 
 Use CPython 3.9–3.14 with a new output directory. The scripts copy files into archives and write checksums. No application toolchain is invoked. Use the same interpreter and compression library for byte-for-byte comparisons.
