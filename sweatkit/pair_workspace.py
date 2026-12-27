@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import mcp_stdio, pair
+from . import mcp_stdio, pair, pair_io
 from .direct import check
 
 MAX_DRAFTS = 4
@@ -89,7 +89,7 @@ class Workspace:
             "workspace was replaced",
         )
 
-    def load(self, name, missing=False):
+    def load(self, name, missing=False, *, observation_guard=None):
         self.check_root()
         path = self.root / leaf(name)
         try:
@@ -99,7 +99,8 @@ class Workspace:
                 return None
             raise ValueError("no such map in this workspace") from None
         # The pair reader also checks both siblings and the embedded identity.
-        return pair.load(path)
+        return pair_io.load(path, observations=observation_guard is not None,
+                            guard=observation_guard)
 
     def expire(self):
         now = time.monotonic()
@@ -180,9 +181,14 @@ class Transaction:
     def open(self):
         if not self.file:
             return
-        self.original = self.current = self.api.load(self.file, missing=True)
+        self.original = self.current = self.api.load(
+            self.file, missing=True, observation_guard=self.guard
+        )
         if self.original is not None:
             self.artifact = self.original.artifact
+            if not isinstance(self.original, pair.Pair):
+                check(not self.staging and not self.prior,
+                      "descriptive maps do not support retained drafts")
         check(
             not self.commit or self.commit == self.artifact,
             "stale artifact or wrong destination",
@@ -214,6 +220,9 @@ class Transaction:
         p = self.current
         partial = self.pending_spec is not None
         changed = partial or (p is not None and p.artifact != self.artifact)
+        observed = p is not None and not isinstance(p, pair.Pair)
+        if observed:
+            p.binary.check()
         response = {"result": result, "status": "preview" if changed else "read"}
         if self.file:
             response["artifact"] = self.artifact
@@ -224,7 +233,11 @@ class Transaction:
                 status="saved", artifact=p.artifact, binary_sha256=p.info()["binary_sha256"]
             )
             self.publication_guard()
-            pair.publish(self.api.root / self.file, p, self.commit, guard=self.publication_guard)
+            if observed:
+                pair_io.publish_map(self.api.root / self.file, p.sidecar,
+                                    p.binary.recheck, previous=self.original.sidecar)
+            else:
+                pair.publish(self.api.root / self.file, p, self.commit, guard=self.publication_guard)
             self.api.drafts.pop(self.token, None)
         elif self.staging or self.token:
             check(changed, "no changes to stage")

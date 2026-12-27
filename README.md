@@ -1,13 +1,13 @@
 # Sweat
 
-**Edit the program you actually run.** Sweat is a local editor for native applications. You or your AI client supply literal machine bytes. A separate binary map lets you trace a feature to its implementation, inputs and recorded checks. Before applying a patch, Sweat checks the layout, map coverage and expected old bytes.
+**Start with the binary. No source code required.** Sweat builds a `.swt` map from the file you have. You or your AI can inspect the bytes, preview a change and save an edited copy while keeping the original intact. You can also create native programs by supplying machine bytes directly.
 
 | Keep these files together | Purpose |
 | --- | --- |
 | `App` on Linux or macOS, `App.exe` on Windows, or `App.bin` for a bare target | The native program for one destination |
-| `App.swt` | An SWT6 map with byte ranges, links, descriptions and the SHA-256 of the entire native file |
+| `App.swt` | A map bound to the entire file by SHA-256. SWT6 describes a native application. SWTR1 records observations about other files. |
 
-Give Sweat the **map path**. It finds the companion by name and target. A desktop executable can run without Sweat or the map, subject to its own OS and library requirements. The map alone cannot recreate it.
+For a paired application, give Sweat the **map path**. It finds the companion by name and target. A desktop executable can run without Sweat or the map, subject to its own OS and library requirements. If the map is missing, start with the file you still have.
 
 Python runs the editor and its tools. Sweat has no application compiler, assembler, linker, intermediate program or runtime interpreter.
 
@@ -26,9 +26,21 @@ python3 -B sweat verify ../sweat-apps/Probe.swt
 python3 -B sweat context ../sweat-apps/Probe.swt math.combine --depth 1
 ```
 
-Expect `sweat 0.8.2 (SWT6 executable + map)`. The `--example` option copies the bundled pair for your desktop. `verify` checks integrity and layout. Its **`artifact`** is the SHA-256 of the complete map. Even editing a note changes it. `binary_sha256` identifies just the native file.
+Expect `sweat 0.9.0 (SWT6 executable + map)`. The `--example` option copies the bundled pair for your desktop. `verify` checks integrity and layout. Its **`artifact`** is the SHA-256 of the complete map. Even editing a note changes it. `binary_sha256` identifies just the native file.
 
 Find `math.combine` in the context output. Its `hex` comes from the executable. Its `links` point to `math.left` and `math.right`, which load 35 and 7. The `result` feature appears under `used_by`. The author supplies these relationships.
+
+## Recover a lost map
+
+Start in a dedicated folder with a regular file you can edit. Give your working copy a simple name such as `App` or `App.exe`. Avoid links, reserved filenames and `.swt` inputs. `sweat recover App` previews a new `App.swt` without running the program or changing either file. For `App.exe`, use the full name, including `.exe`. If you have a matching backup, add `--from-map Backup.swt` to both recovery commands.
+
+Review the method, ranges and file identity. To save, repeat `sweat recover App --expect BINARY_SHA256 --save PREVIEW_SHA256` with the exact `binary_sha256` and `preview` from that review. Use `sweat verify App.swt --expect PREVIEW_SHA256` to reopen the pair. An existing map is never overwritten.
+
+An exact backup can restore the original annotations. A recognized Sweat layout can yield an editable SWT6 replacement. Other files get a descriptive SWTR1 map of the structure Sweat could establish, down to a file extent and digest for opaque input. Old feature names, checks and project history can be missing. Recovery does not translate an application to another OS or CPU.
+
+With an SWTR1 map, use [`patch_copy`](MCP.md#edit-a-binary-copy) to change selected bytes in a new file. Each replacement must match the length of the original bytes. The new map describes the edited copy. Verify both files and test the behavior separately before relying on a change. An edit can invalidate a signature or break the program.
+
+[Review recovery limits](FEATURES.md#recover-a-missing-map) · [See the release history](https://sweat-lang.org/updates/)
 
 ## See one byte change the result
 
@@ -59,7 +71,7 @@ For authorized saves, add `--write` when generating the configuration and reconn
 ## Choose a layout and destination
 
 - **Whole image** accepts a complete first-party ELF64, Mach-O or PE32+ file in a [supported layout](FORMAT.md). Sweat adds no startup code. All six Probes use this mode.
-- **Console and canvas** place a native function in a [prebuilt OS startup file](https://github.com/shokace/sweat/blob/v0.8.2/support/README.md). These optional hosts were built ahead of time with conventional tools. The editor never rebuilds them.
+- **Console and canvas** place a native function in a [prebuilt OS startup file](https://github.com/shokace/sweat/blob/v0.9.0/support/README.md). These optional hosts were built ahead of time with conventional tools. The editor never rebuilds them.
 - **Bare** writes the supplied flat bytes unchanged. Check the board, boot sequence, wiring and load address. Sweat does no board discovery or flashing.
 
 Share both files and run `plan` on the destination. A `variant` starts with identical native bytes on the same target. For a different target, supply all destination bytes and explicit ranges with `port`, then test on that target. For tuning, compare reviewed variants under identical checks and [measure again](VALIDATION.md) on each machine.

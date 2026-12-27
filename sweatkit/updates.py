@@ -290,7 +290,7 @@ def install(prefix, release, archive=None, expected=None):
         root.resolve() == root and exe.parent.resolve() == exe.parent,
         "Use a direct installation path",
     )
-    require(read(entry) in (None, ENTRY), "Another version already occupies this prefix. Use a fresh --prefix for Sweat 0.8.")
+    require(read(entry) in (None, ENTRY), "Another version already occupies this prefix. Use a fresh --prefix for this Sweat kit.")
     before = state(root)
     require(before is not None or prior is None, "A different installation occupies this prefix. Use a new --prefix.")
     require(expected is None or expected == before, "Installation changed. Check again.")

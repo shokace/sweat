@@ -4,7 +4,28 @@
 
 Use `sweat --version`, `sweat hardware`, `sweat targets` and `sweat abi local`. For another destination use its exact target ID. From a checkout, substitute `python3 -B /path/to/sweat` for `sweat` (`py -3 -B C:\path\to\sweat` on Windows). Preserve older projects with their tools. Keep the 0.7.1 launcher, skill and MCP entry in a separate installation prefix and client profile. The [installer](https://sweat-lang.org/install/) runs a native self-test, so use only a trusted kit with permission to execute it.
 
-Use a dedicated directory and plain ASCII map names of up to 128 characters including `.swt`. For `App.swt` the companion is `App` (macOS or Linux target), `App.exe` (Windows) or `App.bin` (bare). Rename both together. Use single-link regular files and avoid symlinks and reserved device names. If the image is missing, `sweat inspect App.swt --map-only --spec` gives unverified descriptions only.
+Use a dedicated directory and plain ASCII map names of up to 128 characters including `.swt`. For an SWT6 map named `App.swt` the companion is `App` (macOS or Linux target), `App.exe` (Windows) or `App.bin` (bare). Rename both together. Use single-link regular files and avoid symlinks and reserved device names. If the image is missing, `sweat inspect App.swt --map-only --spec` gives unverified descriptions only.
+
+## Recover a missing map
+
+`sweat recover BINARY` previews a map without saving it. Run it in the binary’s directory using plain sibling names. Sweat drops a final `.exe` or `.bin` before adding `.swt`, so both `Probe` and `Probe.exe` map to `Probe.swt`. Recovery refuses an existing map. It never executes, signs or modifies the binary.
+
+* If you have a backup, preview `sweat recover Probe --from-map Backup.swt`. If the backup matches the binary, saving restores that map exactly, including its annotations.
+* For a bare `.bin`, supply the device target and load address together. For example, `sweat recover Board.bin --target thumbv7m --load-address 0x08000000` previews `Board.swt`. Confirm both values against the device documentation.
+
+Without a backup, review how Sweat obtained the proposed map.
+
+| Evidence | What the map describes |
+| --- | --- |
+| Exact match to the bundled Probe bytes | The bundled Probe map. Its annotations may differ from the lost map. |
+| A Sweat whole image or hosted executable passes strict layout checks | An editable replacement SWT6 with structural ranges. The bytes cannot establish former labels, project lineage, checks, requirements or attestation. |
+| Foreign PE, ELF, Mach-O or Wasm, opaque data or large files | A descriptive SWTR1 `.swt` with offsets from file byte zero. |
+
+To save only the missing map, repeat the command with the same options and both reviewed SHA-256 values. In `sweat recover BINARY --expect BINARY_SHA256 --save PREVIEW_SHA256`, use the returned `binary_sha256` for `--expect` and `preview` for `--save`. If either changes, inspect a fresh preview. Verify the saved map and compare the binary digest with the one you reviewed.
+
+For SWTR1, use `sweat inspect App.swt`, `sweat verify App.swt`, `sweat context App.swt --offset 0` and `sweat read App.swt --offset 0 --size 1`. Adjust the window to the file. Use [MCP](pair_mcp.md#recover-a-missing-map) to add or remove human annotations. Use `sweat read App.swt --strings --size 4096` for printable labels, or `--text` for a complete UTF-8 window. For a nonempty SWTR1 file, [edit a binary copy](pair_mcp.md#edit-a-binary-copy) with equal-size replacements. In-place byte patches, ports, tests, tuning and live sessions require SWT6.
+
+For a supported Linux ELF, [copy a label](pair_mcp.md#copy-a-label) into a separate pair. For an independently trusted Linux application with a reviewed SWTR1 map, `sweat launch App --trust MAP_SHA256 --expect BINARY_SHA256` replaces the CLI process with the native program. Pass arguments separately with `--arg=VALUE`. This requires explicit authorization, compatible Linux x86-64 or ARM64 and a file that already has execute permission. The program runs with your permissions, current directory and environment. It can write files and use the network. Do not launch on the strength of recovery or a digest alone.
 
 ## Native entry
 
@@ -33,7 +54,7 @@ Use a JSON object with `target`, `kind` (`image`, `console`, `canvas` or `bare`)
 Use reviewed map artifacts (64 lowercase hex digits) for `HASH`, `BASE` and `CANDIDATE`. `binary_sha256` identifies only the executable. Use a byte offset for `N` and contiguous hex pairs for `HEX`, `OLD` and `NEW`. CLI creation, port, revision and variant commands write immediately. For staged review use [MCP requests](pair_mcp.md).
 
 1. Use `sweat inspect App.swt`, `sweat verify App.swt` and `sweat plan App.swt` on incoming pairs. Compare any independently trusted digest with `sweat verify App.swt --expect HASH`. Verification checks integrity and layout. Review the publisher, bytes, requirements and dependencies separately.
-2. Use `sweat create App.swt --target local --hex HEX --spec -` with descriptions on stdin. To port a foreign pair to this machine, use `sweat port App.swt Local.swt --source HASH --target local --hex HEX --spec -`. Choose fresh names and supply every destination byte and explicit ranges. Review `sweat compare App.swt Local.swt --source HASH`. Matching names do not prove behavior.
+2. Use `sweat create App.swt --target local --hex HEX --spec -` with descriptions on stdin. Before porting, gather evidence of the original program’s behavior, including expected outputs and side effects. For an SWT6 pair from another target, use `sweat port App.swt Local.swt --source HASH --target local --hex HEX --spec -`. Choose fresh names, author every destination byte and supply explicit ranges. Sweat cannot translate the binary automatically. Review `sweat compare App.swt Local.swt --source HASH` and check behavior separately.
 3. Preview `sweat patch App.swt --base HASH --offset N --expect OLD --hex NEW --preview` with equal-length hex. Add `--spec -` for complete revised annotations, preserving identity. For multiple edits, use `sweat patch App.swt --base HASH --preview` with a JSON array of `offset`, `expect` and `hex` objects on stdin. Only one input can use stdin. Repeat without `--preview` to save.
 4. For different lengths use `sweat revise App.swt --base HASH --hex HEX --spec -` with all bytes and the full revised layout. Creation, ports and revisions accept `--bytes PATH` instead of `--hex HEX` for existing raw input.
 5. Run `test`, `live` or `tune` only with explicit approval for a trusted, executable local desktop pair. They run native code with your privileges. Respect download markers on both siblings. A changed map requires a newly reviewed artifact. Use `sweat test App.swt --trust HASH` for 1–32 checks or add `--case NAME` to select one. Each case runs a fresh executable copy with a 15-second capture timeout. Stdout is capped at 1,024 bytes plus three bytes per canvas pixel.

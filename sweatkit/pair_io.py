@@ -1,8 +1,8 @@
 """Filesystem boundary for an executable and a separate binary map.
 
-Writers stage both siblings, publish the executable then the map, and restore
-the old file on ordinary failures. Readers reject a mismatched pair even in
-the short interval between the two renames. No multi-file atomicity assumed.
+Pair writers publish the executable then the map. Recovery publishes only
+the map under the same lock. Readers reject a mismatched pair even in the
+short interval between two renames. No multi-file atomicity assumed.
 """
 
 import os
@@ -78,11 +78,17 @@ def read(path, maximum):
     return data
 
 
-def load(path):
+def load(path, *, observations=False, guard=None):
     from .pair import _parsed
 
     path = _leaf(path)
     sidecar = read(path, MAX_MAP)
+    if not sidecar.startswith(fmt.MAGIC):
+        from . import recover_record
+
+        if sidecar.startswith(recover_record.MAGIC):
+            require(observations, "descriptive map. Use inspect, verify, read, context or MCP map")
+            return recover_record.load(path, sidecar, guard)
     decoded = fmt.decode(sidecar)
     spec = decoded[0]
     app, _ = paths(path, spec["target"], spec["kind"])
@@ -97,7 +103,12 @@ def load(path):
 
 def _write(path, data, execute):
     with path.open("xb") as f:
-        f.write(data)
+        if type(data) is bytes:
+            f.write(data)
+        else:
+            # A reviewed patch to a large file can be streamed without
+            # materializing the file or allocating an executable-sized buffer.
+            data.write_to(f)
         f.flush()
         os.fsync(f.fileno())
     path.chmod(0o700 if execute else 0o600)
@@ -140,6 +151,15 @@ def _keep_origin(path, *copies):
             Path(str(item) + ":Zone.Identifier").write_bytes(data)
 
 
+def _matches(path, data):
+    if type(data) is bytes:
+        return read(path, max(MAX_MAP, MAX_CODE)) == data
+    from .recover_file import Source
+
+    actual = Source(path)
+    return actual.size == data.size and actual.digest == data.digest
+
+
 def _undo(path, data, old, backup, installed):
     conflict = "publication interrupted by another writer"
     require(_exists(path), conflict)
@@ -159,12 +179,153 @@ def _undo(path, data, old, backup, installed):
         )
         path.unlink()
         return
-    require(read(path, max(MAX_MAP, MAX_CODE)) == data, conflict)
+    require(_matches(path, data), conflict)
     if old is None:
         path.unlink()
     else:
         require(read(backup, MAX_MAP) == old, "backup changed")
         os.replace(backup, path)
+
+
+def _unchanged(path, data, original):
+    require(_matches(path, data), "file changed during publication")
+    require(
+        _revision(path.lstat()) == _revision(original),
+        "file metadata changed during publication",
+    )
+
+
+class _Publication:
+    """One per-map lock and a rollback journal for the files we install."""
+
+    def __init__(self, meta):
+        self.parent = meta.parent
+        self.root = self.parent.lstat()
+        require(stat.S_ISDIR(self.root.st_mode), "use a direct workspace directory")
+        self.lock = self.parent / ("." + meta.name + ".sweat-lock")
+        self.pending = {}
+        self.committed = []
+        self.pinned = {}
+
+    def check_root(self):
+        require(os.path.samestat(self.root, self.parent.lstat()), "workspace changed")
+
+    def owned(self):
+        self.check_root()
+        current = self.lock.lstat()
+        require(
+            os.path.samestat(self.lock_stat, current) and stat.S_ISDIR(current.st_mode),
+            "transaction directory replaced",
+        )
+
+    def pin(self, path):
+        """Refuse cleanup or rollback if another writer changes this file."""
+        current = path.lstat()
+        self.pinned[path] = _revision(current)
+        return current
+
+    def __enter__(self):
+        try:
+            self.lock.mkdir(mode=0o700)
+        except FileExistsError:
+            raise ValueError(
+                "pair is locked. Inspect " + self.lock.name + " before recovery"
+            ) from None
+        self.lock_stat = self.lock.lstat()
+        self.owned()
+        return self
+
+    def stage(self, name, dest, data, old, execute=False):
+        staged = self.lock / (name + ".next")
+        backup = self.lock / (name + ".old")
+        self.pending[dest] = staged, data, old, backup
+        _write(staged, data, execute)
+        if old is not None:
+            _write(backup, old, execute)
+            _keep_origin(dest, staged, backup)
+        return staged, backup
+
+    def install(self, dest, original):
+        staged, data, old, backup = self.pending[dest]
+        installed = staged.lstat()
+        _ordinary(installed)
+        if old is not None:
+            _unchanged(dest, old, original)
+            os.replace(staged, dest)
+            self.committed.append((dest, data, old, backup, installed))
+        else:
+            # A non-replacing link closes the race with a concurrent creator.
+            if os.name == "nt":
+                os.rename(staged, dest)
+            else:
+                os.link(staged, dest)
+            self.committed.append((dest, data, None, staged, installed))
+        self.pinned.pop(staged, None)
+        if old is None and os.name != "nt":
+            staged.unlink()
+
+    def __exit__(self, exc_type, exc, traceback):
+        # Leave the lock and backups for inspection if ownership or undo fails.
+        self.owned()
+        for path, revision in self.pinned.items():
+            require(
+                _exists(path) and _revision(path.lstat()) == revision,
+                "publication interrupted by another writer",
+            )
+        if exc_type is not None:
+            for item in reversed(self.committed):
+                _undo(*item)
+            self.owned()
+        for staged, _, _, backup in self.pending.values():
+            staged.unlink(missing_ok=True)
+            backup.unlink(missing_ok=True)
+        self.lock.rmdir()
+
+
+def publish_map(path, sidecar, guard, *, previous=None):
+    """Publish a validated recovery map. The caller guards its source and authority."""
+    path = _leaf(path)
+    require(type(sidecar) is bytes and 0 < len(sidecar) <= MAX_MAP, "invalid map bytes")
+    if previous is not None:
+        require(
+            type(previous) is bytes and 0 < len(previous) <= MAX_MAP,
+            "invalid previous map bytes",
+        )
+    require(callable(guard), "a publication guard is required")
+    tx = _Publication(path)
+    original = path.lstat() if previous is not None else None
+    guard()
+    tx.check_root()
+    if previous is None:
+        require(not _exists(path), "destination already exists")
+    else:
+        _unchanged(path, previous, original)
+
+    with tx:
+        staged, backup = tx.stage("map", path, sidecar, previous)
+        staged_stat = tx.pin(staged)
+        if previous is not None:
+            backup_stat = tx.pin(backup)
+        guard()
+        tx.owned()
+        if previous is None:
+            require(not _exists(path), "destination already exists")
+        else:
+            _unchanged(backup, previous, backup_stat)
+        _unchanged(staged, sidecar, staged_stat)
+        tx.install(path, original)
+
+        # Linking or renaming changes ctime. Pin the installed revision before
+        # rereading so a late replacement cannot be accepted or rolled back.
+        published = tx.pin(path)
+        require(
+            os.path.samestat(published, staged_stat)
+            and published.st_mode == staged_stat.st_mode
+            and published.st_mtime_ns == staged_stat.st_mtime_ns,
+            "published map changed",
+        )
+        require(read(path, MAX_MAP) == sidecar, "published bytes differ")
+        guard()
 
 
 def publish(path, p, commit, guard=None):
@@ -177,24 +338,14 @@ def publish(path, p, commit, guard=None):
         "expected new or the reviewed pair artifact",
     )
     out, meta = paths(path, p.spec["target"], p.spec["kind"])
-    parent = meta.parent
-    root = parent.lstat()
-    lock = parent / ("." + meta.name + ".sweat-lock")
-    staged = lock / "app.next"
-    staged_map = lock / "map.next"
-    backup = lock / "app.old"
-    backup_map = lock / "map.old"
+    tx = _Publication(meta)
     executable = p.spec["kind"] != "bare"
-    require(stat.S_ISDIR(root.st_mode), "use a direct workspace directory")
-
-    def check_root():
-        require(os.path.samestat(root, parent.lstat()), "workspace changed")
 
     def gate():
-        check_root()
+        tx.check_root()
         if guard is not None:
             guard()
-            check_root()
+            tx.check_root()
         if commit == "new":
             require(not (_exists(out) or _exists(meta)), "destination already exists")
             return None
@@ -207,26 +358,7 @@ def publish(path, p, commit, guard=None):
     current = gate()
     if current and current.artifact == p.artifact:
         return p
-    try:
-        lock.mkdir(mode=0o700)
-    except FileExistsError:
-        raise ValueError(
-            "pair is locked. Inspect " + lock.name + " before recovery"
-        ) from None
-    lock_stat = lock.lstat()
-    committed = []
-    keep = False
-
-    def owned():
-        check_root()
-        require(
-            os.path.samestat(lock_stat, lock.lstat())
-            and stat.S_ISDIR(lock.lstat().st_mode),
-            "transaction directory replaced",
-        )
-
-    try:
-        owned()
+    with tx:
         original = {item: item.lstat() for item in (out, meta)} if current else {}
         for st in original.values():
             _ordinary(st)
@@ -235,66 +367,19 @@ def publish(path, p, commit, guard=None):
             executable = executable and bool(original[out].st_mode & stat.S_IXUSR)
         update_app = not current or current.binary != p.binary
         if update_app:
-            _write(staged, p.binary, executable)
-            if current:
-                _write(backup, current.binary, executable)
-                _keep_origin(out, staged, backup)
-        _write(staged_map, p.sidecar, False)
-        if current:
-            _write(backup_map, current.sidecar, False)
-            _keep_origin(meta, staged_map, backup_map)
+            tx.stage(
+                "app", out, p.binary, current.binary if current else None, executable
+            )
+        tx.stage("map", meta, p.sidecar, current.sidecar if current else None)
         gate()
-        owned()
-
-        def install(staged_file, dest, data, old, saved):
-            installed = staged_file.lstat()
-            _ordinary(installed)
-            if current:
-                require(read(dest, MAX_MAP) == old, "file changed during publication")
-                require(
-                    _revision(dest.lstat()) == _revision(original[dest]),
-                    "file metadata changed during publication",
-                )
-                os.replace(staged_file, dest)
-                committed.append((dest, data, old, saved, installed))
-            else:
-                # A non-replacing link closes the race with a concurrent creator.
-                if os.name == "nt":
-                    os.rename(staged_file, dest)
-                else:
-                    os.link(staged_file, dest)
-                committed.append((dest, data, None, staged_file, installed))
-                if os.name != "nt":
-                    staged_file.unlink()
-
+        tx.owned()
         if update_app:
-            install(staged, out, p.binary, current.binary if current else None, backup)
-        install(
-            staged_map,
-            meta,
-            p.sidecar,
-            current.sidecar if current else None,
-            backup_map,
-        )
+            tx.install(out, original.get(out))
+        tx.install(meta, original.get(meta))
         require(load(meta).artifact == p.artifact, "published bytes differ")
         # A source may change or a request may be cancelled during the final
         # reload and renames. Backups still exist at this point.
         if guard is not None:
             guard()
-            owned()
+            tx.owned()
         return p
-    except BaseException:
-        try:
-            owned()
-            for item in reversed(committed):
-                _undo(*item)
-        except BaseException:
-            keep = True
-            raise
-        raise
-    finally:
-        if not keep:
-            owned()
-            for item in (staged, staged_map, backup, backup_map):
-                item.unlink(missing_ok=True)
-            lock.rmdir()

@@ -9,7 +9,7 @@ python3 -B sweat --version
 python3 -B -c "from sweatkit.distribution import packs; print(packs())"
 ```
 
-`packs()` checks both archive digests, 48 console and canvas startup layouts and six complete Probe pairs. Packaging preserves the [startup files](https://github.com/shokace/sweat/blob/v0.8.2/support/README.md) previously prepared with conventional tools. Probe is a stored whole image with its own entry point and no startup slot. These checks cannot establish how the bytes were originally produced or how they behave on a destination.
+`packs()` checks both archive digests, 48 console and canvas startup layouts and six complete Probe pairs. Packaging preserves the [startup files](https://github.com/shokace/sweat/blob/v0.9.0/support/README.md) previously prepared with conventional tools. Probe is a stored whole image with its own entry point and no startup slot. These checks cannot establish how the bytes were originally produced or how they behave on a destination.
 
 ## Repeat the standalone check
 
@@ -27,7 +27,17 @@ Look for `"verified":true`, `"standalone":true`, `"exit_statuses":[42,28]` and `
 
 The suite covers malformed maps and OS layouts, guarded saves and recovery, ports, hardware observations, live approvals, timing, MCP transport and the example requests in the MCP guide and skill. Updater tests simulate downloads and self-tests. The separate [release check](RELEASE.md#verify-from-a-clean-checkout) exercises both locally packaged kits.
 
-The [0.8.2 workflow](https://github.com/shokace/sweat/blob/v0.8.2/.github/workflows/check.yml) requests Python 3.13 and checks the reported target on each of six OS/CPU combinations. Inspect the [run for the exact revision](https://github.com/shokace/sweat/actions/workflows/check.yml) and record passes, failures and skips per target. Some tests need platform-specific permissions or download metadata. To include the visible window test, set `SWEAT_WINDOW_TEST=1` before running the suite on a desktop with Tk. The workflow does not set this flag. Skips, hardware fixtures and cross-target parsing provide no evidence of execution on that destination.
+The [0.9.0 workflow](https://github.com/shokace/sweat/blob/v0.9.0/.github/workflows/check.yml) requests Python 3.13 and checks the reported target on each of six OS/CPU combinations. Inspect the [run for the exact revision](https://github.com/shokace/sweat/actions/workflows/check.yml) and record passes, failures and skips per target. Some tests need platform-specific permissions or download metadata. To include the visible window test, set `SWEAT_WINDOW_TEST=1` before running the suite on a desktop with Tk. The workflow does not set this flag. Skips, hardware fixtures and cross-target parsing provide no evidence of execution on that destination.
+
+## Check map recovery
+
+Work with a trusted disposable copy, keeping the original pair and its backup outside the test folder. Record the original digest and permissions. Run `sweat recover Probe` twice against the same unmapped copy. The previews must agree. Save with `sweat recover Probe --expect BINARY_SHA256 --save PREVIEW_SHA256` after review. Substitute the real filename on Windows. Check both digests with `sweat verify Probe.swt --expect PREVIEW_SHA256` and confirm the executable stayed unchanged. Retrying recovery must refuse the existing map.
+
+Repeat in a fresh directory with a matching `--from-map` backup. The saved map must match the backup byte for byte. A fresh description without the backup can legitimately contain fewer names and checks. For SWTR1, test the observed file offsets, annotation changes and rejection of ordinary SWT6 byte edits independently of runtime behavior. A valid recovery digest gives no permission to execute the program.
+
+Test `patch_copy` with an SWTR1 file in a disposable folder. Check that wrong old bytes, an incorrect preview digest and an existing destination prevent publication. Verify the two original hashes are unchanged. Reopen the new pair and compare every edited range with the reviewed bytes.
+
+For an approved Linux label copy, reread every modified span, verify the original and the copy independently, then exercise known inputs in an isolated profile. Only the separate `launch` command runs a native SWTR1 companion. Automated launch tests stub execution.
 
 ## Make an identical control
 

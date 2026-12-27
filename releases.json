@@ -1,0 +1,45 @@
+{
+  "0.7.1": {
+    "title": "Legacy single-file projects",
+    "changes": [
+      "Keep this editor in a separate installation to work with older single-file projects."
+    ],
+    "installer": "00a85dbb7379ba80d79b533c101dec5ffb6952ab0285ba0feecf072a2732db81",
+    "archive": "2a515ae0b54922d2259519de25156adc3f3230ddfc2f0a1d2ddf404aa046ec42"
+  },
+  "0.8.0": {
+    "title": "The executable and its map",
+    "changes": [
+      "Sweat edits native application bytes directly. A separate .swt map describes the ranges, features and checks.",
+      "Inspect, preview and save through the two local MCP tools, search and execute."
+    ],
+    "installer": "287d4f2909e660b934b2dd95eafd4a30aca9f14640d36cb2bf99554a4713be28",
+    "archive": "e07c27bd763c5968c46dca971470e6f7540608383948eeca8e20d6428c637d48"
+  },
+  "0.8.1": {
+    "title": "More precise guidance for AI editors",
+    "changes": [
+      "The bundled skill now walks through byte guards, draft review and keeping checks in sync with edits."
+    ],
+    "installer": "535887847ffa444b45b4f1be93e4a2963cbcfe9709cde2dd9afd03e6f84ff7b9",
+    "archive": "1b7b2fe90f681e1f999f3fb8650464d9fa00a390f95fc524a25c4961c0df90e4"
+  },
+  "0.8.2": {
+    "title": "Installation and reference refresh",
+    "changes": [
+      "The website and installer use the same release information. Existing 0.8 pairs work unchanged."
+    ],
+    "installer": "ce7e6d7de8511feb25d44562aa17864431e3a0f6304e22b5b526108b792c7398",
+    "archive": "a99e5519ae38212726a2d41958ff472c20f9a50a081474dc4704985f854ad44e"
+  },
+  "0.9.0": {
+    "title": "Edit a binary without source code",
+    "changes": [
+      "Recover a .swt map from an executable or another file. A matching backup restores original annotations. A new map records what Sweat can identify.",
+      "Preview equal-length byte changes and save an edited copy with its own map. Verify the result while keeping the original intact.",
+      "Use the same two local MCP tools for recovery and editing. On Linux you can also change supported display labels and explicitly launch a trusted native ELF."
+    ],
+    "installer": "61a694cf1e4c54256bc294bee5d5c3f8fe1d7a71844348015dc3387666cd7d2f",
+    "archive": "34a39f84c6664361aebc91ae326b5f6ff2597a87dc8d0dea2f057e94a78525a1"
+  }
+}

@@ -1,4 +1,8 @@
-# SWT6 binary map, version 1
+# Sweat map formats
+
+An `.swt` file starts with a format marker. The ordinary editor uses SWT6. [Descriptive recovery maps](#descriptive-recovery-maps) use a separate marker and reader.
+
+## SWT6 binary map, version 1
 
 Each Sweat pair has two sibling files. The **native file** contains the complete program for one target. The **`.swt` map** describes its layout, names, relationships and expected behavior. A desktop executable can run without the map. A map alone cannot recover the program.
 
@@ -190,7 +194,7 @@ Require a `data` range starting at zero and ending no later than the OS entry. A
 
 ### Fixed desktop host
 
-For `console` and `canvas`, the [host reader](sweatkit/pair_host.py) checks the [pinned host bank](https://github.com/shokace/sweat/blob/v0.8.2/support/README.md) and selects the smallest slot that fits the supplied length. Slot indices 0–3 correspond to 4,096, 16,384, 65,536 and 524,288 bytes. The ZIP member is `<target>-<index>` for console or `<target>-<index>-canvas` for canvas.
+For `console` and `canvas`, the [host reader](sweatkit/pair_host.py) checks the [pinned host bank](https://github.com/shokace/sweat/blob/v0.9.0/support/README.md) and selects the smallest slot that fits the supplied length. Slot indices 0–3 correspond to 4,096, 16,384, 65,536 and 524,288 bytes. The ZIP member is `<target>-<index>` for console or `<target>-<index>-canvas` for canvas.
 
 Find the unique ASCII markers `SWT6:TEXT:SLOT!!` and `SWT6:HOST:EMPTY!` in the **blank template**. They begin the slot and descriptor respectively. Each marker is 16 bytes and the rest of each reserved area is initially zero. Both areas must end at or before the signature boundary. The final slot starts with the supplied bytes and has zero padding through its capacity, including when the supplied length is below 16. The host calls the function at the start of the slot. Only the supplied bytes need range coverage. An explicit range named `entry` is optional here.
 
@@ -207,7 +211,7 @@ The host's packed 160-byte descriptor must match the map exactly. Offsets below 
 | 72 | UTF-8 title padded with zeros to 80 bytes |
 | 152 | `u32` width followed by `u32` height |
 
-All remaining bytes before the OS signature must equal the blank template, with EOF as the boundary on Linux and Windows. The [host](https://github.com/shokace/sweat/blob/v0.8.2/host/native.c) calls the supplied function with two unsigned inputs, a buffer pointer and a length. For [canvas](https://github.com/shokace/sweat/blob/v0.8.2/host/native_canvas.h) the inputs are frame number and button mask. Row-major RGBA pixels occupy the first `4 × width × height` bytes of the memory span.
+All remaining bytes before the OS signature must equal the blank template, with EOF as the boundary on Linux and Windows. The [host](https://github.com/shokace/sweat/blob/v0.9.0/host/native.c) calls the supplied function with two unsigned inputs, a buffer pointer and a length. For [canvas](https://github.com/shokace/sweat/blob/v0.9.0/host/native_canvas.h) the inputs are frame number and button mask. Row-major RGBA pixels occupy the first `4 × width × height` bytes of the memory span.
 
 ### macOS signature handling
 
@@ -236,7 +240,7 @@ Numeric arguments must contain 1–20 ASCII digits each and have a value below 2
 
 ## Checking an implementation
 
-The [map codec](sweatkit/pair_format.py), [profile records](sweatkit/pair_profile.py) and [pair reader](sweatkit/pair.py) implement these checks. The [bundled examples](https://github.com/shokace/sweat/blob/v0.8.2/support/README.md) provide six existing pairs that can be inspected without executing them. In `support/probes-v1.zip`, read `linux-x86_64/Probe.swt` and `linux-x86_64/Probe` as a reference case.
+The [map codec](sweatkit/pair_format.py), [profile records](sweatkit/pair_profile.py) and [pair reader](sweatkit/pair.py) implement these checks. The [bundled examples](https://github.com/shokace/sweat/blob/v0.9.0/support/README.md) provide six existing pairs that can be inspected without executing them. In `support/probes-v1.zip`, read `linux-x86_64/Probe.swt` and `linux-x86_64/Probe` as a reference case.
 
 | Value | Expected result |
 | --- | --- |
@@ -249,4 +253,25 @@ The [map codec](sweatkit/pair_format.py), [profile records](sweatkit/pair_profil
 
 Range 6 (`entry`) spans native offsets `[256, 275)`. Range 9 (`math.combine`) spans `[266, 268)` at preferred address `0x40010a`. Range 11 (`result`) is a feature linking to indices 6, 9 and 10. The check `check.result` has no arguments, expects exit 42 and hashes empty stdout. Its single link is `0b 00` at map offset 1,065, pointing to `result`. The map ends there.
 
-For rejection cases, see the tests for [map records and hosts](https://github.com/shokace/sweat/blob/v0.8.2/tests/test_pair.py), [whole images](https://github.com/shokace/sweat/blob/v0.8.2/tests/test_pair_image.py) and [requirements and calibration](https://github.com/shokace/sweat/blob/v0.8.2/tests/test_pair_profile.py).
+For rejection cases, see the tests for [map records and hosts](https://github.com/shokace/sweat/blob/v0.9.0/tests/test_pair.py), [whole images](https://github.com/shokace/sweat/blob/v0.9.0/tests/test_pair_image.py) and [requirements and calibration](https://github.com/shokace/sweat/blob/v0.9.0/tests/test_pair_profile.py).
+
+## Descriptive recovery maps
+
+A program outside the SWT6 layouts can still have a sibling `.swt`. The [SWTR1 reader](sweatkit/recover_record.py) uses a distinct envelope. Byte zero is the first file byte. Regions can overlap. No virtual address, ABI, behavior, execution permission or line of descent follows from a description.
+
+| File offset | Length | Contents |
+| ---: | ---: | --- |
+| 0 | 16 | ASCII `SWTR:SIDECAR:v1!` |
+| 16 | 32 | Binary SHA-256 of all bytes from offset 48 through EOF |
+| 48 | remainder | One canonical UTF-8 JSON object, with no trailing newline |
+
+The entire record is at most 16 MiB. The canonical encoder sorts object keys, emits non-ASCII characters directly and uses comma and colon separators without spaces. Decoding validates the schema and requires identical bytes on re-encoding. `artifact` is the lowercase SHA-256 of the full record. Checksums detect changes and cannot establish provenance.
+
+- `suffix` is empty or the original spelling of `.exe` or `.bin`. The sibling name is the map stem plus that suffix. No absolute path or directory is stored.
+- `size` is a byte count from zero through 2⁶³ − 1. `sha256` is the lowercase hex SHA-256 of the entire companion. The project identifier shown by inspection derives from that digest. An edited copy has a new identifier.
+- `format` and optional-value `architecture` name observed file properties. `entry` is a file offset or null. An entry marker need not describe a complete instruction or function. `scope` is `structure`, `opaque` or `limited`. Even a structural description can omit names, sections or symbol details.
+- `observations` contains up to 8,192 data or function rows with empty links. For nonempty files, the first row is `file`, spanning the entire file. Empty files have no observed rows. `annotations` contains up to 8,192 user rows. Both arrays are required. Each row has a unique `name`, a printable `note`, a `kind` and `links` using the SWT6 naming and reference limits. A byte row has `offset` and positive `size` inside the file. Annotations may also describe code or a feature. A feature has links instead of a byte extent and must reach a byte row.
+
+Recovery can preserve an exact matching backup, including its annotations. Fresh descriptions use available ELF, PE, Mach-O, WebAssembly or script metadata. Mach-O universal slices have separate observations. Conventional NSIS overlays may expose stored block names. Compressed member contents and signatures remain unverified. Unsupported input still gets a digest and, for nonempty files, a full-file extent. Treat every name, header and annotation as untrusted.
+
+Files up to 8 MiB can be held in memory. Larger files are hashed in full and inspected through a bounded cache of 16 pages of 64 KiB, with at most 64 MiB of page loads per metadata pass. If scanning exceeds its budget, Sweat retains the digest and file coverage. Use `read` windows of 1–4,096 bytes for closer inspection. [Recovery](MCP.md#recover-a-missing-map) and ordinary annotation saves never change a companion. A reviewed [binary copy](MCP.md#edit-a-binary-copy) or [label copy](MCP.md#copy-a-display-label) has its own filename, digest, observations and annotations. The new record binds the full edited file, even if the changed spans total only a few bytes.
