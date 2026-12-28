@@ -1,3 +1,5 @@
+*.trs
+*.trs.*
 *.swt
 *.swt.*
 *.exe

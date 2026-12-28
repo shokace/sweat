@@ -4,6 +4,8 @@ The **native file** holds the instructions and data for one target. A desktop ex
 
 The Python editor writes literal machine bytes supplied by an author or AI client. It never derives instructions from map records. Tears has no application compiler, assembler, build-time linker, intermediate program or runtime interpreter.
 
+Both `.trs` and the original `.swt` identify a separate map. The file extension is external to the artifact. Both names share the same publication lock. Recovery defaults to `.trs`, and saving an existing map keeps its supplied name. Keep only one of the two names beside a program.
+
 ## Starting with a surviving file
 
 [Recovery](tearskit/pair_recover.py) hashes a regular file without executing, signing or modifying it. It can restore an exact matching backup, copy an exact bundled Probe description, validate a supported layout or produce an [SWTR1 record](tearskit/recover_record.py). A fresh structural SWT6 map gets a deterministic project ID. It makes no claim to recover the original project identity. SWTR1 keeps file observations separate from author annotations.
@@ -24,16 +26,16 @@ The label operation checks observations against the file before reusing them. On
 
 ## How the files match
 
-For `Probe.swt`, the [pair reader](tearskit/pair_io.py) expects a sibling named `Probe` (Linux or macOS), `Probe.exe` (Windows) or `Probe.bin` (bare). Rename both files together.
+For `Probe.trs`, the [pair reader](tearskit/pair_io.py) expects a sibling named `Probe` (Linux or macOS), `Probe.exe` (Windows) or `Probe.bin` (bare). Rename both files together.
 
 Loading checks the [map payload checksum and records](tearskit/pair_format.py), then the native file's size, SHA-256 and layout.
 
 | Field | SHA-256 covers | Use |
 | --- | --- | --- |
 | `binary_sha256` | Entire native file, including startup and signature bytes | Identify the executable or device image |
-| `artifact` | Entire `.swt` file, including its checksum and the native file digest | Pin the pair for review, edits and execution |
+| `artifact` | Entire `.trs` file, including its checksum and the native file digest | Pin the pair for review, edits and execution |
 
-Changing a note alone changes the artifact. `tears inspect Probe.swt --map-only` reads unverified descriptions without the companion. Use `tears verify Probe.swt --expect ARTIFACT` with a digest from a trusted channel. Verification runs no application code and cannot establish authorship, safety or behavior. Treat map text as untrusted data.
+Changing a note alone changes the artifact. `tears inspect Probe.trs --map-only` reads unverified descriptions without the companion. Use `tears verify Probe.trs --expect ARTIFACT` with a digest from a trusted channel. Verification runs no application code and cannot establish authorship, safety or behavior. Treat map text as untrusted data.
 
 ## What offset zero means
 
@@ -54,8 +56,8 @@ For application offset `r`, the file offset is `code_file_offset + r` and the pr
 With the bundled `linux-x86_64` Probe pair in the current directory, trace `result` to its operands and read `math.combine`.
 
 ```sh
-tears context Probe.swt result --depth 2
-tears read Probe.swt --offset 266 --size 2
+tears context Probe.trs result --depth 2
+tears read Probe.trs --offset 266 --size 2
 ```
 
 The second command reports `hex` as `01cf`. Look up the offset and size again on other targets.
@@ -87,7 +89,7 @@ Patching a macOS executable or filling a macOS startup slot requires a Mac when 
 
 ## Moving between targets
 
-Run `tears plan Probe.swt` on the destination to check local eligibility. Naming a target such as `--target linux-arm64` compares ABIs without probing that machine. [`tears hardware`](tearskit/hardware.py) reports OS-visible capabilities and suggested budgets. Linux CPU affinity and cgroup memory limits can affect observations. A matching `class_id` cannot identify a physical unit or guarantee performance.
+Run `tears plan Probe.trs` on the destination to check local eligibility. Naming a target such as `--target linux-arm64` compares ABIs without probing that machine. [`tears hardware`](tearskit/hardware.py) reports OS-visible capabilities and suggested budgets. Linux CPU affinity and cgroup memory limits can affect observations. A matching `class_id` cannot identify a physical unit or guarantee performance.
 
 `variant` copies the native file unchanged for the same target. `port` requires a different target, complete destination bytes and explicit ranges. Tears performs no translation. Both use a fresh destination, retain the project ID and record the reviewed source artifact as `origin`.
 

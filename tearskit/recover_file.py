@@ -60,9 +60,10 @@ def unpack_fields(layout, data, offset=0):
     return layout.unpack_from(data, offset)
 
 
-def sibling(binary, suffix=None):
+def sibling(binary, suffix=None, *, extension=io.MAP_SUFFIX):
     """Derive a plain map name. No record can redirect a reader to another path."""
     name = binary.name
+    require(extension in io.MAP_SUFFIXES, "choose .trs or .swt")
     if suffix is None:
         suffix = Path(name).suffix
         if suffix.lower() not in (".exe", ".bin"):
@@ -72,7 +73,7 @@ def sibling(binary, suffix=None):
         and name.endswith(suffix) and len(name) > len(suffix),
         "invalid binary suffix",
     )
-    return io._leaf(binary.with_name(name[:len(name) - len(suffix)] + ".swt")), suffix
+    return io._leaf(binary.with_name(name[:len(name) - len(suffix)] + extension)), suffix
 
 
 def companion(path, suffix):

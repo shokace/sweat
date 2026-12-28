@@ -17,7 +17,7 @@ def selftest():
     p = pair.example(target)
     with tempfile.TemporaryDirectory() as d:
         folder = Path(d).resolve()
-        app, m = pair.paths(folder / "Probe.swt", target, "image")
+        app, m = pair.paths(folder / "Probe.trs", target, "image")
         pair.publish(m, p, "new")
         original = pair.load(m)
         pair.verify(original)

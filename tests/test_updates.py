@@ -45,7 +45,7 @@ class TestPackaging(unittest.TestCase):
         self.assertIn("packs/hosts-v1.zip", data)
         for file in web_release.PYTHON:
             self.assertEqual(data[file], web_release.relative(file).read_bytes())
-        self.assertFalse(any(f.endswith((".pyc", ".swt", ".exe")) for f in data))
+        self.assertFalse(any(f.endswith((".pyc", ".trs", ".swt", ".exe")) for f in data))
         self.assertFalse(any(f.startswith(("cp3", "compat/")) for f in data))
 
 

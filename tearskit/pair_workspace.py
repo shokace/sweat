@@ -17,21 +17,10 @@ DRAFT_SECONDS = 900
 REQUEST_SECONDS = 30
 MAX_FILES = 50_000
 DIGEST = re.compile("[0-9a-f]{64}")
-FILENAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_ .-]*\.swt")
-RESERVED = {"CON", "PRN", "AUX", "NUL"} | {f"{p}{i}" for p in ("LPT", "COM") for i in range(10)}
 
 
 def leaf(name):
-    check(
-        type(name) is str
-        and len(name) <= 128
-        and FILENAME.fullmatch(name)
-        and ".." not in name
-        and not name[:-4].endswith((" ", "."))
-        and not name[:-4].lower().endswith(".swt")
-        and name.split(".")[0].rstrip().upper() not in RESERVED,
-        "use one plain ASCII .swt filename in this workspace",
-    )
+    check(pair_io.valid_map_name(name), "use one plain ASCII .trs or .swt filename in this workspace")
     return name
 
 
@@ -98,6 +87,7 @@ class Workspace:
             ordinary(path.lstat())
         except FileNotFoundError:
             if missing:
+                pair_io.check_map_slot(path)
                 return None
             raise ValueError("no such map in this workspace") from None
         # The pair reader also checks both siblings and the embedded identity.

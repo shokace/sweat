@@ -1,4 +1,4 @@
 interface:
   display_name: "Tears"
   short_description: "Recover maps and edit binary copies without source code"
-  default_prompt: "Use $tears to inspect this binary, preview a .swt map if missing, then show me a proposed edit to a separate copy."
+  default_prompt: "Use $tears to inspect this binary, preview a .trs map if missing, then show me a proposed edit to a separate copy."

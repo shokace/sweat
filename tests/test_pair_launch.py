@@ -34,7 +34,7 @@ class LaunchFixture(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         self.binary = self.root / "Sample File"
-        self.side = self.root / "Sample File.swt"
+        self.side = self.root / "Sample File.trs"
         self.parser = pair_cli.parser()
 
     def cli(self, *args):
@@ -226,6 +226,27 @@ class LinuxLaunch(LaunchFixture):
 
         self.attrs.side_effect = replace
         with self.assertRaisesRegex(ValueError, "binary changed"):
+            self.launch()
+        self.execute.assert_not_called()
+
+    def test_launch_accepts_one_legacy_map_and_rejects_ambiguous_siblings(self):
+        self.execute.side_effect = None
+        legacy = self.side.with_suffix(".swt")
+        self.side.rename(legacy)
+        self.launch()
+        self.execute.assert_called_once()
+        self.side.write_bytes(legacy.read_bytes())
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            self.launch()
+        self.execute.assert_called_once()
+
+    def test_launch_rechecks_the_other_map_name_before_exec(self):
+        def add_other(fd):
+            self.side.with_suffix(".swt").write_bytes(self.side.read_bytes())
+            return []
+
+        self.attrs.side_effect = add_other
+        with self.assertRaisesRegex(ValueError, "already exists"):
             self.launch()
         self.execute.assert_not_called()
 

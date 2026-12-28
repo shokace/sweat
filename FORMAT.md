@@ -1,12 +1,12 @@
 # Tears map formats
 
-An `.swt` file starts with a format marker. The ordinary editor uses SWT6. [Descriptive recovery maps](#descriptive-recovery-maps) use a separate marker and reader.
+A `.trs` file starts with a format marker. Existing `.swt` maps use the same bytes. The filename is outside the wire format and the artifact digest. The ordinary editor uses SWT6. [Descriptive recovery maps](#descriptive-recovery-maps) use a separate marker and reader.
 
 ## SWT6 binary map, version 1
 
-Each Tears pair has two sibling files. The **native file** contains the complete program for one target. The **`.swt` map** describes its layout, names, relationships and expected behavior. A desktop executable can run without the map. A map alone cannot recover the program.
+Each Tears pair has two sibling files. The **native file** contains the complete program for one target. The **`.trs` map** describes its layout, names, relationships and expected behavior. A desktop executable can run without the map. A map alone cannot recover the program.
 
-| Kind | Native file paired with `Probe.swt` | Application offset zero |
+| Kind | Native file paired with `Probe.trs` | Application offset zero |
 | --- | --- | --- |
 | `image` | `Probe` for Linux or macOS, `Probe.exe` for Windows | First byte of the OS file, including headers |
 | `console`, `canvas` | `Probe` for Linux or macOS, `Probe.exe` for Windows | First supplied byte inside the fixed host |
@@ -14,8 +14,8 @@ Each Tears pair has two sibling files. The **native file** contains the complete
 
 The target and kind determine the companion suffix, even when reading on a different OS. The map has no companion path field. Keep the stems identical when renaming. The [file reader](tearskit/pair_io.py) requires single-link regular files and rejects symlinks and Windows reparse points.
 
-- Use a stem matching `[A-Za-z0-9_][A-Za-z0-9_ .-]{0,123}`. Reject `..` anywhere, a trailing space or dot, or a stem already ending in `.swt` in any case.
-- Take the part before the first dot and trim trailing spaces. Reject `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9` and `LPT0`–`LPT9` case-insensitively. Append the lowercase suffix `.swt` to the full stem for the map.
+- Use a stem matching `[A-Za-z0-9_][A-Za-z0-9_ .-]{0,123}`. Reject `..` anywhere, a trailing space or dot, or a stem already ending in `.trs` or `.swt` in any case.
+- Take the part before the first dot and trim trailing spaces. Reject `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9` and `LPT0`–`LPT9` case-insensitively. Append the lowercase suffix `.trs` to the full stem for the map. The legacy suffix `.swt` remains valid. Keep one map per stem. With both present, explicit reads are possible but writes to the pair and automatic map selection for launch are refused.
 
 **Validate in two stages.** Decode the map and verify its payload checksum. Then compare the native file's size and digest and validate the [native layout](#native-layouts) for that target and kind. `inspect --map-only` stops after the first stage. All hashes use SHA-256. They provide no evidence of authorship, safety or correct behavior.
 
@@ -194,7 +194,7 @@ Require a `data` range starting at zero and ending no later than the OS entry. A
 
 ### Fixed desktop host
 
-For `console` and `canvas`, the [host reader](tearskit/pair_host.py) checks the [pinned host bank](https://github.com/shokace/tears/blob/v0.9.2/support/README.md) and selects the smallest slot that fits the supplied length. Slot indices 0–3 correspond to 4,096, 16,384, 65,536 and 524,288 bytes. The ZIP member is `<target>-<index>` for console or `<target>-<index>-canvas` for canvas.
+For `console` and `canvas`, the [host reader](tearskit/pair_host.py) checks the [pinned host bank](https://github.com/shokace/tears/blob/v0.9.3/support/README.md) and selects the smallest slot that fits the supplied length. Slot indices 0–3 correspond to 4,096, 16,384, 65,536 and 524,288 bytes. The ZIP member is `<target>-<index>` for console or `<target>-<index>-canvas` for canvas.
 
 Find the unique ASCII markers `SWT6:TEXT:SLOT!!` and `SWT6:HOST:EMPTY!` in the **blank template**. They begin the slot and descriptor respectively. Each marker is 16 bytes and the rest of each reserved area is initially zero. Both areas must end at or before the signature boundary. The final slot starts with the supplied bytes and has zero padding through its capacity, including when the supplied length is below 16. The host calls the function at the start of the slot. Only the supplied bytes need range coverage. An explicit range named `entry` is optional here.
 
@@ -211,7 +211,7 @@ The host's packed 160-byte descriptor must match the map exactly. Offsets below 
 | 72 | UTF-8 title padded with zeros to 80 bytes |
 | 152 | `u32` width followed by `u32` height |
 
-All remaining bytes before the OS signature must equal the blank template, with EOF as the boundary on Linux and Windows. The [host](https://github.com/shokace/tears/blob/v0.9.2/host/native.c) calls the supplied function with two unsigned inputs, a buffer pointer and a length. For [canvas](https://github.com/shokace/tears/blob/v0.9.2/host/native_canvas.h) the inputs are frame number and button mask. Row-major RGBA pixels occupy the first `4 × width × height` bytes of the memory span.
+All remaining bytes before the OS signature must equal the blank template, with EOF as the boundary on Linux and Windows. The [host](https://github.com/shokace/tears/blob/v0.9.3/host/native.c) calls the supplied function with two unsigned inputs, a buffer pointer and a length. For [canvas](https://github.com/shokace/tears/blob/v0.9.3/host/native_canvas.h) the inputs are frame number and button mask. Row-major RGBA pixels occupy the first `4 × width × height` bytes of the memory span.
 
 ### macOS signature handling
 
@@ -240,7 +240,7 @@ Numeric arguments must contain 1–20 ASCII digits each and have a value below 2
 
 ## Checking an implementation
 
-The [map codec](tearskit/pair_format.py), [profile records](tearskit/pair_profile.py) and [pair reader](tearskit/pair.py) implement these checks. The [bundled examples](https://github.com/shokace/tears/blob/v0.9.2/support/README.md) provide six existing pairs that can be inspected without executing them. In `support/probes-v1.zip`, read `linux-x86_64/Probe.swt` and `linux-x86_64/Probe` as a reference case.
+The [map codec](tearskit/pair_format.py), [profile records](tearskit/pair_profile.py) and [pair reader](tearskit/pair.py) implement these checks. The [bundled examples](https://github.com/shokace/tears/blob/v0.9.3/support/README.md) provide six existing pairs that can be inspected without executing them. In `support/probes-v1.zip`, read `linux-x86_64/Probe.trs` and `linux-x86_64/Probe` as a reference case.
 
 | Value | Expected result |
 | --- | --- |
@@ -253,11 +253,11 @@ The [map codec](tearskit/pair_format.py), [profile records](tearskit/pair_profil
 
 Range 6 (`entry`) spans native offsets `[256, 275)`. Range 9 (`math.combine`) spans `[266, 268)` at preferred address `0x40010a`. Range 11 (`result`) is a feature linking to indices 6, 9 and 10. The check `check.result` has no arguments, expects exit 42 and hashes empty stdout. Its single link is `0b 00` at map offset 1,065, pointing to `result`. The map ends there.
 
-For rejection cases, see the tests for [map records and hosts](https://github.com/shokace/tears/blob/v0.9.2/tests/test_pair.py), [whole images](https://github.com/shokace/tears/blob/v0.9.2/tests/test_pair_image.py) and [requirements and calibration](https://github.com/shokace/tears/blob/v0.9.2/tests/test_pair_profile.py).
+For rejection cases, see the tests for [map records and hosts](https://github.com/shokace/tears/blob/v0.9.3/tests/test_pair.py), [whole images](https://github.com/shokace/tears/blob/v0.9.3/tests/test_pair_image.py) and [requirements and calibration](https://github.com/shokace/tears/blob/v0.9.3/tests/test_pair_profile.py).
 
 ## Descriptive recovery maps
 
-A program outside the SWT6 layouts can still have a sibling `.swt`. The [SWTR1 reader](tearskit/recover_record.py) uses a distinct envelope. Byte zero is the first file byte. Regions can overlap. No virtual address, ABI, behavior, execution permission or line of descent follows from a description.
+A program outside the SWT6 layouts can still have a sibling `.trs`. The [SWTR1 reader](tearskit/recover_record.py) uses a distinct envelope. Byte zero is the first file byte. Regions can overlap. No virtual address, ABI, behavior, execution permission or line of descent follows from a description.
 
 | File offset | Length | Contents |
 | ---: | ---: | --- |

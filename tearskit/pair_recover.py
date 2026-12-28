@@ -86,7 +86,7 @@ def search_text(binary, text=None, *, encoding="auto", start=0, limit=12, guard=
     from . import recover_text
 
     binary = Path(binary)
-    require(not binary.name.lower().endswith(".swt"), "select a binary, not its map")
+    require(not binary.name.lower().endswith(io.MAP_SUFFIXES), "select a binary, not its map")
     if text is not None:
         recover_text.validate(text, encoding, start, limit)
     source = Source(binary, guard, cache=cache)
@@ -203,10 +203,13 @@ class Proposal:
 
 
 def preview(binary, binary_sha256=None, *, target=None, load_address=None,
-            backup=None, destination=None, guard=None, cache=None):
+            backup=None, destination=None, guard=None, cache=None, extension=io.MAP_SUFFIX):
     binary = Path(binary)
-    path, suffix = sibling(binary)
-    require(not binary.name.lower().endswith(".swt"), "select the surviving binary")
+    require(not binary.name.lower().endswith(io.MAP_SUFFIXES), "select the surviving binary")
+    if destination is not None:
+        extension = io._leaf(destination).suffix
+    path, suffix = sibling(binary, extension=extension)
+    io.check_map_slot(path)
     require(not io._exists(path), "map already exists, recovery never replaces a map")
     source = Source(binary, guard, cache=cache)
     require(binary_sha256 is None or binary_sha256 == source.digest,
@@ -222,7 +225,7 @@ def preview(binary, binary_sha256=None, *, target=None, load_address=None,
         spec = mapped.spec
         ext = ".bin" if spec["kind"] == "bare" else ".exe" if spec["target"].startswith("windows-") else ""
         if str(binary.name).endswith(ext):
-            path, suffix = sibling(binary, ext)
+            path, suffix = sibling(binary, ext, extension=extension)
         elif method == "backup":
             raise ValueError("use the original binary suffix for this backup")
         else:
@@ -235,13 +238,14 @@ def preview(binary, binary_sha256=None, *, target=None, load_address=None,
     if destination is not None:
         require(path == destination, "file must name the binary's sibling map")
     source.check()
+    io.check_map_slot(path)
     require(not io._exists(path), "map already exists, recovery never replaces a map")
     return Proposal(path, source, mapped, method, backup_check)
 
 
 def execute(args):
     proposal = preview(args.binary, args.expect, target=args.target, load_address=args.load_address,
-                       backup=args.from_map)
+                       backup=args.from_map, extension=io.LEGACY_SUFFIX if args.legacy_swt else io.MAP_SUFFIX)
     output = proposal.report()
     if args.save is None:
         return dict(output, status="preview", preview=proposal.mapped.artifact)

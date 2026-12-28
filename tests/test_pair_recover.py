@@ -175,7 +175,7 @@ class Recovery(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [file])
         result = self.cli("recover", file, "--expect", digest, "--save", preview)
         self.assertEqual(result["status"], "saved")
-        self.assertEqual(result["artifact"], pair.load(self.root / "Example.swt").artifact)
+        self.assertEqual(result["artifact"], pair.load(self.root / "Example.trs").artifact)
 
     def test_unapproved_and_invalid_requests_are_read_only(self):
         file = self.root / "Sample"

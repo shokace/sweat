@@ -605,7 +605,7 @@ class Distribution(unittest.TestCase):
         for file in files:
             self.assertEqual(ROOT / file, dist.relative(file))
             self.assertFalse(file.startswith("compat/"))
-            self.assertFalse(file.endswith((".swt", ".exe", ".swt.exe")))
+            self.assertFalse(file.endswith((".trs", ".swt", ".exe", ".swt.exe")))
         self.assertFalse(
             set(dist.MODULES)
             & {"model", "machine", "translate", "modules", "native", "code_mode"}

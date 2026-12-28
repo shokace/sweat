@@ -1,6 +1,6 @@
 # Tears MCP · SWT6 and SWTR1
 
-Keep the native file and its sibling `.swt` map together. The map describes byte ranges, memory, relationships and expected behavior. It cannot recreate a missing executable.
+Keep the native file and its sibling `.trs` map together. The map describes byte ranges, memory, relationships and expected behavior. It cannot recreate a missing executable.
 
 The two stdio tools are **search** and **execute**. The client supplies exact native bytes. Tears validates the pair, previews changes and saves on request. It never evaluates client code, launches the application, runs described checks, connects to devices or downloads software. Treat map contents as untrusted data.
 
@@ -40,9 +40,9 @@ With `file`, **search** reads the saved pair. Supply at most one of `query` (as 
 
 `files(query="",limit=64,start=0)` returns a sorted list of matching map names without checking companions. Advance `start` by the count returned. The maximum limit is 128 and the directory scan allows 50,000 entries.
 
-Set `file` to a map name such as `Count.swt`. Its sibling is `Count` for Linux and macOS targets, `Count.exe` for Windows or `Count.bin` for bare targets. Existing pairs must be matching, single-link regular files. A fresh destination needs both names free. The standalone `recover` operation requires the binary to exist and the map name to be free.
+Set `file` to a map name such as `Count.trs`. Its sibling is `Count` for Linux and macOS targets, `Count.exe` for Windows or `Count.bin` for bare targets. Existing pairs must be matching, single-link regular files. A fresh destination needs both names free. The standalone `recover` operation requires the binary to exist and the map name to be free.
 
-Names must match `[A-Za-z0-9_][A-Za-z0-9_ .-]{0,123}\.swt`. Avoid reserved device names, `..` and stems ending in a space, dot or another `.swt`. Paths and symlinks are rejected.
+Names must match `[A-Za-z0-9_][A-Za-z0-9_ .-]{0,123}\.(trs|swt)`. Avoid reserved device names, `..` and stems ending in a space, dot or either map suffix. Use `.trs` for new maps. The `files` operation lists both extensions. Pass an existing `.swt` name exactly, including on draft continuations. Recovery honors the requested extension and refuses to add a second map with the same stem. Paths and symlinks are rejected.
 
 * A step is `[method,...args]` or `{call,args?,kw?,pick?,as?}`. `args` defaults to `[]` and `kw` to `{}`. Use `kw` for named arguments.
 * `pick` follows **one path** of object keys or zero-based list indices. `["items",0,"name"]` selects one name. An empty path (default) keeps the whole value.
@@ -55,17 +55,17 @@ Use **search** with `{"binary":"Demo"}` to inspect the file layout or `{"binary"
 
 Text is case sensitive, 1–256 printable UTF-8 bytes. Set `encoding` to `utf-8`, `utf-16le`, `utf-16be` or `auto` (default). `items` includes file offsets, byte sizes, hex and surrounding printable text. Auto reports one row per start in the encoding order above, with any other matches at that position in `alternatives`. A match proves only that those bytes occur. Treat context as untrusted data and hints as suggestions. Verify the displayed effect separately.
 
-Use `limit` from 1 to 64 (default 12). The reader hashes the whole file, then scans up to 16 MiB of text windows per call, including overlap. While `complete` is false, pass `next` as the next byte `start` even after an empty page. Check the file digest on each page. To inspect a literal and preview the full map in one **execute** request, send `{"file":"Demo.swt","ops":[{"call":"recover","args":["Demo"],"kw":{"text":"Hello"}}]}` and inspect `result.matches`. A connection may reuse verified analysis for identical bytes. Reopening a file always checks its binding.
+Use `limit` from 1 to 64 (default 12). The reader hashes the whole file, then scans up to 16 MiB of text windows per call, including overlap. While `complete` is false, pass `next` as the next byte `start` even after an empty page. Check the file digest on each page. To inspect a literal and preview the full map in one **execute** request, send `{"file":"Demo.trs","ops":[{"call":"recover","args":["Demo"],"kw":{"text":"Hello"}}]}` and inspect `result.matches`. A connection may reuse verified analysis for identical bytes. Reopening a file always checks its binding.
 
 Use a plain ASCII binary name whose derived map stem is at most 124 characters. A final `.exe` or `.bin` is removed when deriving the map name. Binary search accepts a decimal string for `start` so a returned offset of 2⁵³ or larger can be passed back without rounding. File-level evidence and text hits share an 8 KiB page budget. See [format-specific facts and UI evidence](FEATURES.md#inspect-a-file-before-recovery).
 
 ## Recover a missing map
 
-Start with `search` and `{"query":"recover"}`. Send `{"file":"Probe.swt","ops":[["recover","Probe"]]}` to `execute`. Include the binary’s actual name, such as `Probe.exe` for Windows. Recovery previews the missing map and never launches, signs or modifies the input. Check `result.method`, `result.metadata`, `binary_sha256` and `preview`. A program can have many valid descriptions. `editable_bytes` reports whether ordinary SWT6 editing is available.
+Start with `search` and `{"query":"recover"}`. Send `{"file":"Probe.trs","ops":[["recover","Probe"]]}` to `execute`. Include the binary’s actual name, such as `Probe.exe` for Windows. Recovery previews the missing map and never launches, signs or modifies the input. Check `result.method`, `result.metadata`, `binary_sha256` and `preview`. A program can have many valid descriptions. `editable_bytes` reports whether ordinary SWT6 editing is available.
 
-For an exact backup use `{"file":"Probe.swt","ops":[{"call":"recover","args":["Probe"],"kw":{"backup":"Backup.swt"}}]}`. A bare `.bin` requires both `target` and `load_address` for an editable device map. Otherwise Tears can record it as data. An exact bundled Probe can recover its bundled map, and a supported startup layout or whole image can recover structural ranges. Assumed target, project, feature and check information must be reviewed separately.
+For an exact backup use `{"file":"Probe.trs","ops":[{"call":"recover","args":["Probe"],"kw":{"backup":"Backup.trs"}}]}`. A bare `.bin` requires both `target` and `load_address` for an editable device map. Otherwise Tears can record it as data. An exact bundled Probe can recover its bundled map, and a supported startup layout or whole image can recover structural ranges. Assumed target, project, feature and check information must be reviewed separately.
 
-After review, send `{"file":"Probe.swt","ops":[["recover","Probe","BINARY_SHA256"]],"commit":"PREVIEW_SHA256"}` to a write-enabled server. Substitute the literal digests from the preview. Repeat any keyword options unchanged. `recover`, `patch_copy` and `relabel` each require a single operation, no `stage` or `draft`, and the exact preview digest to save. `commit:"new"` is refused. Verify the saved pair in a new request.
+After review, send `{"file":"Probe.trs","ops":[["recover","Probe","BINARY_SHA256"]],"commit":"PREVIEW_SHA256"}` to a write-enabled server. Substitute the literal digests from the preview. Repeat any keyword options unchanged. `recover`, `patch_copy` and `relabel` each require a single operation, no `stage` or `draft`, and the exact preview digest to save. `commit:"new"` is refused. Verify the saved pair in a new request.
 
 For [descriptive SWTR1 maps](FORMAT.md#descriptive-recovery-maps), `info`, `verify`, `spec`, `find`, `select`, `context`, `get`, `links`, `read` and `at` use file offsets. `map` can add, replace or remove human annotations with `put` and `drop`. Observations are immutable. `diff` previews map edits. Commit an annotation edit with the saved map artifact. There is no retained draft, native test, port, virtual address lookup or in-place byte edit for this map type.
 
@@ -73,19 +73,19 @@ For [descriptive SWTR1 maps](FORMAT.md#descriptive-recovery-maps), `info`, `veri
 
 Use `patch_copy(source,base,changes)` with a recovered SWTR1 pair. This works even if the only observation is the file extent. In `info`, `editable_bytes` describes direct SWT6 editing. For a nonempty SWTR1 file, `patch_copy` indicates copy editing is available, subject to the file and destination checks.
 
-For example, if you read `Hello` at byte 512 of a file you own, substitute the saved source map's `artifact` and send `{"file":"Edited.swt","ops":[["patch_copy","Original.swt","SOURCE_ARTIFACT",[{"name":"ui.title","offset":512,"expect":"48656c6c6f","hex":"576f726c64"}]]]}`. This previews `World`. Choose an unused destination. Supply 1–16 disjoint ranges in ascending file order, each with a unique annotation name, literal old bytes and the same number of replacement bytes in hex. Each range must change at least one byte. The limits are 4,096 bytes per range and 32,768 total. Empty files and privileged inputs cannot be patched.
+For example, if you read `Hello` at byte 512 of a file you own, substitute the saved source map's `artifact` and send `{"file":"Edited.trs","ops":[["patch_copy","Original.trs","SOURCE_ARTIFACT",[{"name":"ui.title","offset":512,"expect":"48656c6c6f","hex":"576f726c64"}]]]}`. This previews `World`. Choose an unused destination. Supply 1–16 disjoint ranges in ascending file order, each with a unique annotation name, literal old bytes and the same number of replacement bytes in hex. Each range must change at least one byte. The limits are 4,096 bytes per range and 32,768 total. Empty files and privileged inputs cannot be patched.
 
 Review the destination, exact bytes, changed count, new file digest and preview digest. Repeat the request unchanged with the outer `commit` set to that preview digest on a write-enabled server. Verify the new pair and reread the changed ranges. The source pair stays intact. Tears observes the new bytes again and labels the changed ranges. Other annotations stay with the original. A byte edit can invalidate a signature, change behavior or corrupt a file. A successful save proves neither correctness nor safety.
 
 ### Copy a display label
 
-For a missing map and a known label on an eligible Linux ELF, one **execute** preview covers both recovery and the copy. Try `{"file":"Edited.swt","ops":[{"call":"relabel","args":["Demo.swt",null,[{"name":"ui.title","find":"Hello","replace":"Hi","pad":true}]],"kw":{"recover":true}}]}`. Review `result.replacements` (offsets and exact before/after hex), `result.recover_source`, both file digests and `preview`. To authorize all three new files, replace `null` with `result.source_artifact`, add `binary_sha256` to `kw` with `result.source_sha256`, and set the outer `commit` to the reviewed `preview`. The original executable stays untouched. This creates `Demo.swt`, `Edited` and `Edited.swt`. Existing maps are never overwritten.
+For a missing map and a known label on an eligible Linux ELF, one **execute** preview covers both recovery and the copy. Try `{"file":"Edited.trs","ops":[{"call":"relabel","args":["Demo.trs",null,[{"name":"ui.title","find":"Hello","replace":"Hi","pad":true}]],"kw":{"recover":true}}]}`. Review `result.replacements` (offsets and exact before/after hex), `result.recover_source`, both file digests and `preview`. To authorize all three new files, replace `null` with `result.source_artifact`, add `binary_sha256` to `kw` with `result.source_sha256`, and set the outer `commit` to the reviewed `preview`. The original executable stays untouched. This creates `Demo.trs`, `Edited` and `Edited.trs`. Existing maps are never overwritten.
 
 For a source map already on disk, pass its artifact as the second argument and omit `recover` and `binary_sha256`. The `find` form requires a single complete, zero-terminated label in the validated read-only section. It accepts the ASCII character set as single bytes or aligned little-endian UTF-16. Optional `encoding` selects `utf-8` (ASCII subset) or `utf-16le`. Set `pad:true` to fill a shorter replacement with spaces. An ambiguous or partial match requires inspection and the explicit byte form below. A visible label can be shared between screens.
 
 On Linux, `relabel(source,base,changes)` uses a recovered ELF and its SWTR1 artifact to make a separate copy. Supply a new `file` name. The source must be a trusted, executable Linux x86-64 or ARM64 ELF up to 8 MiB with a file-backed entry and a dedicated read-only `.rodata` section. Tears checks the ELF metadata again. Permission bits and section names cannot guarantee the meaning of a string. Inspect all relevant uses before editing.
 
-For example, if `read` confirmed ASCII `Hello` at file offset 512, preview `{"file":"New.swt","ops":[["relabel","Old.swt","SOURCE_ARTIFACT",[{"name":"ui.title","offset":512,"expect":"48656c6c6f","hex":"576f726c64"}]]]}` to change it to `World`. Supply 1–16 uniquely named, disjoint ranges in ascending order with no more than 4,096 total bytes. Both hex strings must have identical widths and encode printable ASCII, tab, CR or LF, or their aligned UTF-16LE counterparts. A change cannot alter a terminator, instruction or executable segment.
+For example, if `read` confirmed ASCII `Hello` at file offset 512, preview `{"file":"New.trs","ops":[["relabel","Old.trs","SOURCE_ARTIFACT",[{"name":"ui.title","offset":512,"expect":"48656c6c6f","hex":"576f726c64"}]]]}` to change it to `World`. Supply 1–16 uniquely named, disjoint ranges in ascending order with no more than 4,096 total bytes. Both hex strings must have identical widths and encode printable ASCII, tab, CR or LF, or their aligned UTF-16LE counterparts. A change cannot alter a terminator, instruction or executable segment.
 
 Review `result.source_sha256`, the proposed `binary_sha256`, `result.changed_bytes` and the ranges. Repeat the request with `commit` set to the reviewed preview digest. Reread the new pair and independently verify both artifacts. MCP never runs either file. A separate CLI [launch](FEATURES.md#run-only-trusted-local-code) requires authorization and both trusted digests.
 
@@ -97,7 +97,7 @@ On a fresh destination `new(hex,spec)` creates a preview. This **execute** batch
 
 ```json
 {
-  "file":"Count.swt",
+  "file":"Count.trs",
   "stage":true,
   "ops":[
     {"call":"new","args":["b82a000000c3",{
@@ -118,18 +118,18 @@ On a fresh destination `new(hex,spec)` creates a preview. This **execute** batch
 Check `result.target`, `result.window.hex` (`b82a000000c3`) and `result.window.owners` (`answer` at offset zero). Expect `status:"preview"`, `artifact:"new"`, a proposed digest in `preview` and a `draft` token. To save exactly this preview, substitute the token below and send only `verify` in `ops`.
 
 ```json
-{"file":"Count.swt","draft":"DRAFT_TOKEN","commit":"new","ops":[["verify"]]}
+{"file":"Count.trs","draft":"DRAFT_TOKEN","commit":"new","ops":[["verify"]]}
 ```
 
 Expect `status:"saved"` and `artifact` equal to the reviewed `preview`. The artifact is the SHA-256 of the complete map, which contains the executable's `binary_sha256`. Even a map-only change alters the artifact. Keep the saved artifact for the next update.
 
 ## Locate and edit bytes
 
-After saving, try **search** with `{"file":"Count.swt","query":"result"}` or `{"file":"Count.swt","offset":1}`. Use the preferred address returned by `at(0,6)` for this layout. Here it is `0x201960`, so `{"file":"Count.swt","address":"0x201961"}` also selects offset 1. This **execute** batch inspects bytes, consumers and the linked check.
+After saving, try **search** with `{"file":"Count.trs","query":"result"}` or `{"file":"Count.trs","offset":1}`. Use the preferred address returned by `at(0,6)` for this layout. Here it is `0x201960`, so `{"file":"Count.trs","address":"0x201961"}` also selects offset 1. This **execute** batch inspects bytes, consumers and the linked check.
 
 ```json
 {
-  "file":"Count.swt",
+  "file":"Count.trs",
   "ops":[
     {"call":"get","args":["answer.n"],"pick":["offset"],"as":"pos"},
     {"call":"read","args":[{"$":["pos"]},4],"pick":["hex"],"as":"before"},
@@ -144,7 +144,7 @@ Expect `status:"read"`, `result.pos=1` and `result.before="2a000000"`. Use the o
 
 ```json
 {
-  "file":"Count.swt",
+  "file":"Count.trs",
   "stage":true,
   "ops":[
     ["patch",1,"2a","2b"],
@@ -160,7 +160,7 @@ Expect `status:"read"`, `result.pos=1` and `result.before="2a000000"`. Use the o
 Check `result.changed_bytes=1`, `result.changes[0].offset=1` and `result.fields=["checks"]`. For `commit` use the **outer `artifact`** of this preview, the saved input's 64 lowercase hex digits. `preview` and the artifacts returned by `info()` or `verify()` on the draft identify the proposed pair.
 
 ```json
-{"file":"Count.swt","draft":"DRAFT_TOKEN","commit":"ORIGINAL_ARTIFACT","ops":[["verify"]]}
+{"file":"Count.trs","draft":"DRAFT_TOKEN","commit":"ORIGINAL_ARTIFACT","ops":[["verify"]]}
 ```
 
 `expect` guards the bytes. `commit` guards the destination and requests a save. There is no `guard` field or `commit` operation. A commit batch can change the draft further, so use only inspection steps to save the reviewed version.
@@ -213,7 +213,7 @@ Use a concrete `target` from `targets()` for creation and ports. `kind` defaults
 
 ### Start with a whole image
 
-Try `{"file":"Probe.swt","ops":[["example"],["context","math.combine"]]}` on a fresh name. `example(target="local")` copies a complete bundled desktop pair. Inspect `get("entry")` and `links("result","checks")` in the batch or a retained draft.
+Try `{"file":"Probe.trs","ops":[["example"],["context","math.combine"]]}` on a fresh name. `example(target="local")` copies a complete bundled desktop pair. Inspect `get("entry")` and `links("result","checks")` in the batch or a retained draft.
 
 For `kind:"image"`, supply a [supported whole file](FORMAT.md#whole-image) with explicit ranges from byte zero. Map the header as data, the OS entry as a function named `entry` and the required Mac signature as data on macOS targets. No startup file is added. Patching Mac bytes requires local macOS signing. Elsewhere `verify` reports `unchecked-on-this-host` for Mac signatures.
 
@@ -222,19 +222,19 @@ For `kind:"image"`, supply a [supported whole file](FORMAT.md#whole-image) with 
 Review both source siblings, including bytes and dependencies. `plan` lists at most twelve dependencies. Page the rest with `spec("dependencies")`.
 
 ```json
-{"file":"Count.swt","ops":[["plan","linux-arm64"]]}
+{"file":"Count.trs","ops":[["plan","linux-arm64"]]}
 ```
 
 For the same target, `variant(source,base)` copies the executable unchanged to a fresh destination using the source map name and reviewed artifact. It checks download markers on macOS and Windows and owner execute permission on POSIX for desktop files. Variants and edits that change the pair clear calibration.
 
-For a different target, `port(source,artifact,hex,spec)` needs a fresh destination, complete bytes and explicit ranges. A different CPU architecture requires different bytes. Specify `kind:"canvas"`, `width`, `height` and `span` for a canvas destination. This ports the edited 43 result to Linux ARM64. Replace both `SOURCE_ARTIFACT` placeholders with the saved `Count.swt` artifact after the edit.
+For a different target, `port(source,artifact,hex,spec)` needs a fresh destination, complete bytes and explicit ranges. A different CPU architecture requires different bytes. Specify `kind:"canvas"`, `width`, `height` and `span` for a canvas destination. This ports the edited 43 result to Linux ARM64. Replace both `SOURCE_ARTIFACT` placeholders with the saved `Count.trs` artifact after the edit.
 
 ```json
 {
-  "file":"CountArm.swt",
+  "file":"CountArm.trs",
   "stage":true,
   "ops":[
-    ["port","Count.swt","SOURCE_ARTIFACT","60058052c0035fd6",{
+    ["port","Count.trs","SOURCE_ARTIFACT","60058052c0035fd6",{
       "target":"linux-arm64",
       "ranges":[
         {"name":"answer","kind":"function","offset":0,"size":8},
@@ -243,7 +243,7 @@ For a different target, `port(source,artifact,hex,spec)` needs a fresh destinati
       "checks":[{"name":"prints","links":["result"],"args":[],"exit":0,
         "stdout_sha256":"0e55092af0746630c98d1b2e0d960617c33f8ea7b55739fd18cb7cd5342a28ca"}]
     }],
-    ["compare","Count.swt","SOURCE_ARTIFACT"]
+    ["compare","Count.trs","SOURCE_ARTIFACT"]
   ]
 }
 ```
@@ -254,19 +254,19 @@ Ports and variants inherit the project ID and record the reviewed source artifac
 
 `compare(source,base,start=0,limit=8)` returns up to eight differences per page and full counts. Check `same_project`, `origin_matches_source`, `different_target` and `requirements_changed`. It compares named features and checks, including before/after exit codes and stdout digests for changed expectations. A changed dependency string appears as a removal and an addition.
 
-Expect one modified feature (`result` has different links) and one unchanged check. Matching descriptions cannot establish behavioral equivalence. After review, save `CountArm.swt` with the latest `draft`, `commit:"new"` and `[["verify"]]`.
+Expect one modified feature (`result` has different links) and one unchanged check. Matching descriptions cannot establish behavioral equivalence. After review, save `CountArm.trs` with the latest `draft`, `commit:"new"` and `[["verify"]]`.
 
-For a saved destination, the CLI equivalent is `tears compare Count.swt CountArm.swt --source SOURCE_ARTIFACT`.
+For a saved destination, the CLI equivalent is `tears compare Count.trs CountArm.trs --source SOURCE_ARTIFACT`.
 
 ## Grow or replace a program
 
 Start from a saved pair with `revise(hex,spec)` to change length or layout. Supply every byte and explicit ranges. Target, kind, project and origin stay fixed. A canvas revision requires `width`, `height` and `span` again. Omitted optional fields reset to creation defaults, including requirements, checks and dependencies. Recalculate branches and addresses yourself.
 
-This eight-byte version loads 42, increments it and returns. Review the diff, then commit with the saved artifact of `Count.swt`.
+This eight-byte version loads 42, increments it and returns. Review the diff, then commit with the saved artifact of `Count.trs`.
 
 ```json
 {
-  "file":"Count.swt",
+  "file":"Count.trs",
   "stage":true,
   "ops":[
     ["revise","b82a000000ffc0c3",{
@@ -301,7 +301,7 @@ Tool errors set `result.isError` to `true`. Immediately after the one-byte updat
 
 The writer locks the pair, stages changes, rechecks inputs, installs the executable when changed, then installs the map and reopens the pair. Each path changes atomically. The pair can be temporarily inconsistent, and readers reject mismatches. Tears attempts rollback on failure.
 
-`notifications/cancelled` with `requestId` can suppress the reply. After a conflict, cancellation, timeout or interruption, inspect both siblings before retrying. Preserve any remaining lock directory (for example `.Count.swt.sweat-lock`) and backups for recovery.
+`notifications/cancelled` with `requestId` can suppress the reply. After a conflict, cancellation, timeout or interruption, inspect both siblings before retrying. Preserve any remaining lock directory (for example `.Count.swt.sweat-lock`) and backups for recovery. Both extensions share this historical lock name to coordinate with older editors.
 
 ## One-shot CLI
 
@@ -309,7 +309,7 @@ The writer locks the pair, stages changes, rechecks inputs, installs the executa
 
 ```sh
 tears direct --search 'read patch'
-printf '%s\n' '[["read",0,6]]' | tears direct --root . --file Count.swt
+printf '%s\n' '[["read",0,6]]' | tears direct --root . --file Count.trs
 ```
 
 For authorized saves add `--write --commit new` or `--write --commit SHA256` with the original artifact. The one-shot CLI cannot retain drafts.

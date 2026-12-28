@@ -89,6 +89,7 @@ SOURCES = [
         "tests/" + name + ".py"
         for name in (
             "test_documentation",
+            "test_map_names",
             "test_pair",
             "test_pair_env",
             "test_pair_select",

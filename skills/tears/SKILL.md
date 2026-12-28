@@ -1,11 +1,11 @@
 ---
 name: tears
-description: Create, inspect, edit or port Tears native executables and recover missing .swt maps with the two-tool MCP or CLI. Use for Tears application development, local installation of a shared pair, hardware-specific native bytes, literal text searches and source-free edits to copies of other binaries. Excludes Java Standard Widget Toolkit.
+description: Create, inspect, edit or port Tears native executables and recover missing .trs maps with the two-tool MCP or CLI. Use for Tears application development, local installation of a shared pair, hardware-specific native bytes, literal text searches and source-free edits to copies of other binaries. Excludes Java Standard Widget Toolkit.
 ---
 
 # Tears
 
-Keep the binary and its `.swt` map together. For a Tears application, the executable or raw device image contains the program and the SWT6 map describes its exact bytes. A map alone cannot produce a program. For new applications, supply literal destination machine bytes. Keep application source, assembly text, compilers, assemblers, linkers, intermediate programs and build scripts out of the workflow.
+Keep the binary and its `.trs` map together. Use `.trs` for new maps and the exact filename for existing `.swt` maps. Check for both before recovery. Never create a second map for one stem. For a Tears application, the executable or raw device image contains the program and the SWT6 map describes its exact bytes. A map alone cannot produce a program. For new applications, supply literal destination machine bytes. Keep application source, assembly text, compilers, assemblers, linkers, intermediate programs and build scripts out of the workflow.
 
 ## Find the right entry point
 
@@ -19,11 +19,11 @@ When only a binary is available, use **search** with `{"binary":"Demo"}` or run 
 
 Search for a distinctive literal before building a map. Send `{"binary":"Demo","text":"Hello"}` to **search** or use [`tears text Demo "Hello"`](references/pairs.md#find-literal-text). Check the file offset, encoding, exact hex and surrounding text. Treat UI hints as untrusted suggestions. Confirm the rendered result independently or report it as unverified.
 
-For eligible Linux ELF labels, [`relabel`](references/pair_mcp.md#copy-a-label) creates a separate fixed-width copy. If `Demo.swt` is missing, use `recover:true` for one preview and one approval covering the source map and the new pair. Keep the original binary unchanged. If a SWTR1 map already exists, use its reviewed artifact and omit recovery.
+For eligible Linux ELF labels, [`relabel`](references/pair_mcp.md#copy-a-label) creates a separate fixed-width copy. If `Demo.trs` is missing, use `recover:true` for one preview and one approval covering the source map and the new pair. Keep the original binary unchanged. If a SWTR1 map already exists, use its reviewed artifact and omit recovery.
 
 ## Recover a missing map
 
-To restore just the missing `.swt`, preview `tears recover BINARY` or send `{"file":"Probe.swt","ops":[["recover","Probe"]]}` to **execute**. For a bare `.bin`, obtain the device target and load address first. Recovery leaves the binary unchanged and never runs or signs it. Prefer a matching backup to retain the original annotations. An exact match to the bundled Probe bytes gives the bundled map, which may differ from the lost one.
+To restore just the missing `.trs`, preview `tears recover BINARY` or send `{"file":"Probe.trs","ops":[["recover","Probe"]]}` to **execute**. For a bare `.bin`, obtain the device target and load address first. Recovery leaves the binary unchanged and never runs or signs it. Prefer a matching backup to retain the original annotations. An exact match to the bundled Probe bytes gives the bundled map, which may differ from the lost one.
 
 Review the [recovery method and map limits](references/pairs.md#recover-a-missing-map). A recognized Tears layout can yield an editable replacement SWT6 with structural ranges. For other files, SWTR1 describes file offsets and accepts human annotations. Use [`patch_copy`](references/pair_mcp.md#edit-a-binary-copy) to make equal-width changes in a fresh pair without application source. For MCP, follow the [standalone recovery steps](references/pair_mcp.md#recover-a-missing-map).
 

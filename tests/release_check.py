@@ -122,7 +122,7 @@ def _runner(home):
     return run
 
 
-def _mcp(run, config, entry, home, artifact):
+def _mcp(run, config, entry, home, artifact, filename):
     server = config["mcpServers"]["tears"]
     args = server["args"]
     require(
@@ -143,7 +143,7 @@ def _mcp(run, config, entry, home, artifact):
         2,
         "tools/call",
         name="execute",
-        arguments={"file": "Probe.swt", "ops": [["info"]]},
+        arguments={"file": filename, "ops": [["info"]]},
     )
     result = run(server["command"], *args, data=payload)
     replies = [json.loads(line) for line in result.stdout.splitlines()]
@@ -187,17 +187,23 @@ def _exercise(run, home, prefix, entry, example, previous):
     require(
         version == [b"tears", VERSION.encode()], "installed launcher version differs"
     )
-    saved = cli("create", "Probe.swt", "--example")
-    path = home / "Probe.swt"
+    saved = cli("create", "Probe.trs", "--example")
+    path = home / "Probe.trs"
     require(
         saved["artifact"] == example.artifact and pair.load(path) == example,
         "installed example differs from its release pair",
     )
-    verified = cli("verify", "Probe.swt", "--expect", example.artifact)
+    verified = cli("verify", "Probe.trs", "--expect", example.artifact)
     require(verified["verified"] is True, "installed example failed verification")
     config = cli("mcp", "--direct", "--config", "--root", ".")
-    _mcp(run, config, entry, home, example.artifact)
-    report = cli("test", "Probe.swt", "--trust", example.artifact)
+    _mcp(run, config, entry, home, example.artifact, path.name)
+    legacy = path.with_suffix(".swt")
+    path.rename(legacy)
+    require(cli("verify", legacy.name, "--expect", example.artifact)["verified"],
+            "legacy map verification failed")
+    _mcp(run, config, entry, home, example.artifact, legacy.name)
+    legacy.rename(path)
+    report = cli("test", "Probe.trs", "--trust", example.artifact)
     require(report["passed"] is True, "approved example failed its check")
     require(pair.load(path) == example, "approved check changed its input")
     app, _ = pair.paths(path, example.spec["target"], "image")

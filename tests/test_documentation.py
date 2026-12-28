@@ -80,13 +80,13 @@ class Documentation(unittest.TestCase):
             api = pair_mcp.API(root, write=True)
             try:
                 (root / "Original").write_bytes(source)
-                args = {"file": "Original.swt", "ops": [["recover", "Original"]]}
+                args = {"file": "Original.trs", "ops": [["recover", "Original"]]}
                 preview = api.call("execute", args)
                 self.assertTrue(preview["result"]["patch_copy"])
                 args["ops"][0].append(preview["binary_sha256"])
                 saved = api.call("execute", dict(args, commit=preview["preview"]))
                 for doc in ("MCP.md", "skills/tears/references/pair_mcp.md"):
-                    request, = re.findall(r'`(\{"file":"Edited\.swt","ops":\[\["patch_copy",.*?\})`', read(doc))
+                    request, = re.findall(r'`(\{"file":"Edited\.trs","ops":\[\["patch_copy",.*?\})`', read(doc))
                     request = json.loads(request.replace("SOURCE_ARTIFACT", saved["artifact"]))
                     reply = api.call("execute", request)
                     self.assertEqual(reply["status"], "preview")
@@ -122,7 +122,7 @@ class Documentation(unittest.TestCase):
         self.assertEqual(version, mcp_stdio.MODERN)
         skill = "skills/tears/references/pair_mcp.md"
         new, lookup, patch, address = examples(skill)
-        first, second = re.findall(r'`(\{"file":"Count.swt","draft":.*?\})`', read(skill))
+        first, second = re.findall(r'`(\{"file":"Count.trs","draft":.*?\})`', read(skill))
         for guide, requests in (
             ("MCP.md", (create, save, inspect, change, update)),
             (skill, (new, json.loads(first), lookup, patch, json.loads(second))),
@@ -167,7 +167,7 @@ class Documentation(unittest.TestCase):
                         self.assertEqual(revision["new_bytes"], 8)
 
     def check_output(self, api, number):
-        request = {"file": "Count.swt", "ops": [["get", "prints"]]}
+        request = {"file": "Count.trs", "ops": [["get", "prints"]]}
         check = api.call("execute", request)["result"]
         self.assertEqual(check["exit"], 0)
         expected = hashlib.sha256(f"{number}\n".encode()).hexdigest()

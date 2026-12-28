@@ -17,19 +17,39 @@ from .pair_format import MAX_CODE, MAX_MAP, require
 UNSAFE = {"CON", "PRN", "AUX", "NUL"} | {
     p + str(i) for i in range(10) for p in ("LPT", "COM")
 }
+MAP_SUFFIX = ".trs"
+LEGACY_SUFFIX = ".swt"
+MAP_SUFFIXES = (MAP_SUFFIX, LEGACY_SUFFIX)
+_STEM = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_ .-]{0,123}")
+
+
+def valid_map_name(name):
+    """Use the same leaf grammar for CLI paths and untrusted workspace names."""
+    if type(name) is not str or len(name) > 128:
+        return False
+    stem, _, ext = name.rpartition(".")
+    return (
+        "." + ext in MAP_SUFFIXES and _STEM.fullmatch(stem) is not None
+        and ".." not in name and not stem.endswith((" ", "."))
+        and not stem.lower().endswith(MAP_SUFFIXES)
+        and stem.split(".")[0].rstrip().upper() not in UNSAFE
+    )
 
 
 def _leaf(path):
     path = Path(path)
-    require(
-        re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_ .-]{0,123}\.swt", path.name)
-        and ".." not in path.name
-        and not path.stem.endswith((" ", "."))
-        and not path.stem.lower().endswith(".swt")
-        and path.name.split(".")[0].rstrip().upper() not in UNSAFE,
-        "choose a plain .swt map filename",
-    )
+    require(valid_map_name(path.name), "choose a plain .trs or .swt map filename")
     return path
+
+
+def other_map(path):
+    """The two names address the same companion and must share write authority."""
+    return path.with_suffix(LEGACY_SUFFIX if path.suffix == MAP_SUFFIX else MAP_SUFFIX)
+
+
+def check_map_slot(path):
+    other = other_map(path)
+    require(not _exists(other), f"{other.name} already exists. Keep one map per name")
 
 
 def paths(path, target, kind):
@@ -202,8 +222,10 @@ class _Publication:
         self.parent = meta.parent
         self.root = self.parent.lstat()
         require(stat.S_ISDIR(self.root.st_mode), "use a direct workspace directory")
-        # Existing writers and recovery journals must share this same lock.
-        self.lock = self.parent / ("." + meta.name + ".sweat-lock")
+        # Share one journal with older writers, including across extension changes.
+        check_map_slot(meta)
+        self.meta = meta
+        self.lock = self.parent / ("." + meta.stem + LEGACY_SUFFIX + ".sweat-lock")
         self.pending = {}
         self.committed = []
         self.pinned = {}
@@ -247,6 +269,7 @@ class _Publication:
         return staged, backup
 
     def install(self, dest, original):
+        check_map_slot(self.meta)
         staged, data, old, backup = self.pending[dest]
         installed = staged.lstat()
         _ordinary(installed)
@@ -327,6 +350,7 @@ def publish_map(path, sidecar, guard, *, previous=None):
         )
         require(read(path, MAX_MAP) == sidecar, "published bytes differ")
         guard()
+        check_map_slot(path)
 
 
 def publish(path, p, commit, guard=None):
@@ -347,6 +371,7 @@ def publish(path, p, commit, guard=None):
         if guard is not None:
             guard()
             tx.check_root()
+        check_map_slot(meta)
         if commit == "new":
             require(not (_exists(out) or _exists(meta)), "destination already exists")
             return None
@@ -383,4 +408,5 @@ def publish(path, p, commit, guard=None):
         if guard is not None:
             guard()
             tx.owned()
+        check_map_slot(meta)
         return p

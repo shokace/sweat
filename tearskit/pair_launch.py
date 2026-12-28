@@ -23,9 +23,12 @@ def launch(binary, artifact, expected, args):
             "launch requires Linux with file descriptor execution")
     architecture = {"x86_64": "x86_64", "aarch64": "arm64"}.get(platform.machine())
     require(architecture is not None, "launch requires Linux x86-64 or ARM64")
-    require(not binary.name.lower().endswith((".swt", ".bin", ".exe")),
+    require(not binary.name.lower().endswith(pair_io.MAP_SUFFIXES + (".bin", ".exe")),
             "select a native Linux executable")
     path, _ = sibling(binary)
+    if not pair_io._exists(path) and pair_io._exists(pair_io.other_map(path)):
+        path = pair_io.other_map(path)
+    pair_io.check_map_slot(path)
     raw = pair_io.read(path, MAX_MAP)
     require(sha(raw) == artifact, "unexpected map artifact")
     require(raw.startswith(recover_record.MAGIC), "launch requires a descriptive SWTR1 map")
@@ -55,6 +58,7 @@ def launch(binary, artifact, expected, args):
                 and "security.capability" not in os.listxattr(fd),
                 "privileged executables are not supported")
         require(pair_io.read(path, MAX_MAP) == raw, "map changed before launch")
+        pair_io.check_map_slot(path)
         source.check()
         source._check(os.fstat(fd))
         # The kernel runs this descriptor. No shell, command string or map arguments.

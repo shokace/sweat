@@ -120,6 +120,9 @@ class Copy:
 
     def guard(self, *, installed=False):
         self.original.binary.recheck()
+        io.check_map_slot(self.path)
+        if self.recover_source:
+            io.check_map_slot(self.source_map)
         if self.recover_source and not installed:
             require(not io._exists(self.source_map), "source map already exists")
         else:
@@ -166,6 +169,7 @@ class Copy:
 def inputs(request, source, base, *, recover=False, binary_sha256=None):
     path = request.api.root / leaf(request.file)
     original = request.api.root / leaf(source)
+    io.check_map_slot(path)
     require(path != original and not io._exists(path), "use a fresh destination")
     if recover:
         from . import pair_recover
@@ -187,7 +191,8 @@ def inputs(request, source, base, *, recover=False, binary_sha256=None):
         require(raw.startswith(recover_record.MAGIC), "use variant and edit for an SWT6 pair")
         p = recover_record.load(original, raw, request.guard, cache=request.api.cache, input_snapshot=True)
     dest = companion(path, p._facts["suffix"])
-    require(sibling(dest)[0] == path and not io._exists(dest), "use a fresh matching binary name")
+    require(sibling(dest, extension=path.suffix)[0] == path and not io._exists(dest),
+            "use a fresh matching binary name")
     mode = p.binary.path.lstat().st_mode
     require(not mode & (stat.S_ISUID | stat.S_ISGID), "privileged files are not supported")
     if hasattr(os, "listxattr"):

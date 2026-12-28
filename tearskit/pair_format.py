@@ -328,7 +328,7 @@ def decode(raw):
         type(raw) is bytes
         and 48 + FIXED.size <= len(raw) <= MAX_MAP
         and raw.startswith(MAGIC),
-        "expected a separate SWT6 .swt map. For SWT4/5 keep the 0.7.1 kit",
+        "expected a separate SWT6 .trs or .swt map. For SWT4/5 keep the 0.7.1 kit",
     )
     require(hashlib.sha256(raw[48:]).digest() == raw[16:48], "map checksum mismatch")
     pos = 48

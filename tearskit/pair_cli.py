@@ -21,7 +21,7 @@ def uint(s):
 def parser():
     cli = argparse.ArgumentParser(
         prog="tears",
-        description="Recover .swt maps, edit binary copies and work with native SWT6 pairs",
+        description="Recover .trs maps, edit binary copies and open existing .swt maps",
         allow_abbrev=False,
     )
     cli.add_argument(
@@ -49,11 +49,12 @@ def parser():
     q.add_argument("--encoding", choices=("auto", "utf-8", "utf-16le", "utf-16be"), default="auto")
     q.add_argument("--start", type=uint, default=0, help="file byte offset or the previous next value")
     q.add_argument("--limit", type=uint, default=12)
-    q = command("recover", "preview or save a missing .swt from a surviving file")
+    q = command("recover", "preview or save a missing .trs map from a surviving file")
     q.add_argument("binary", type=Path, help="existing program file, left unchanged")
     q.add_argument("--expect", metavar="SHA256", help="reviewed binary SHA-256, required to save")
     q.add_argument("--save", metavar="SHA256", help="save only the map with this preview digest")
-    q.add_argument("--from-map", type=Path, help="restore a matching .swt backup verbatim")
+    q.add_argument("--from-map", type=Path, help="restore a matching .trs or .swt backup verbatim")
+    q.add_argument("--legacy-swt", action="store_true", help="use .swt for an older two-file editor")
     q.add_argument("--target", choices=fmt.DEVICES, help="explicit device target for a bare .bin")
     q.add_argument("--load-address", type=uint, help="known bare image address, decimal or 0x hex")
     q = command("launch", "run a trusted native Linux ELF with a reviewed SWTR1 map")

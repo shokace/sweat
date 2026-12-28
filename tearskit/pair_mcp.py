@@ -254,7 +254,7 @@ class Request(Transaction):
 
     @operation
     def files(self, query="", limit=64, start=0):
-        """List regular .swt names in the selected workspace. No file needed."""
+        """List regular .trs and .swt map names in the selected workspace. No file needed."""
         return super().files(query, limit, start)
 
     @operation
@@ -493,7 +493,7 @@ class Request(Transaction):
     @operation
     def recover(self, binary, binary_sha256=None, *, target=None, load_address=None,
                 backup=None, text=None, encoding="auto", start=0, limit=12):
-        """Rebuild a missing sibling .swt. Optional text finds literal file offsets in the same snapshot. Use alone."""
+        """Rebuild a missing .trs map (.swt for older clients). Optional text finds literal file offsets in the same snapshot. Use alone."""
         from . import pair_recover
 
         check(self.file and not self.staging and not self.token, "recover needs file and no draft")
@@ -585,7 +585,7 @@ class Request(Transaction):
 
     @operation
     def port(self, source, artifact, hex, spec):
-        """Fresh destination, reviewed source.swt and digest, full new target bytes and map."""
+        """Fresh destination, reviewed source.trs and digest, full new target bytes and map."""
         check(
             self.current is None and source is not None and artifact is not None,
             "port requires a source, its artifact and a fresh destination",
@@ -811,17 +811,18 @@ GUIDES = {
         'search({"binary":"Demo","text":"Original"})',
         "Get exact UTF-8 or UTF-16 file offsets, hex, context and possible UI clues. "
         "Follow next as a byte offset. Hints do not prove rendering. For Linux ELF .rodata, "
-        'execute({"file":"New.swt","ops":[{"call":"relabel","args":["Demo.swt",null,'
+        'execute({"file":"New.trs","ops":[{"call":"relabel","args":["Demo.trs",null,'
         '[{"name":"ui.title","find":"Original","replace":"Changed","pad":true}]],'
         '"kw":{"recover":true}}]}). Find needs one complete terminated ASCII or aligned '
         "UTF-16LE label. Review replacements, both map artifacts and both file digests. "
         "To save, replace null with result.source_artifact, add result.source_sha256 as "
-        "kw.binary_sha256 and set commit to preview. This creates Demo.swt, New and New.swt. "
+        "kw.binary_sha256 and set commit to preview. This creates Demo.trs, New and New.trs. "
         "For an existing source map supply its artifact as base and omit recover and binary_sha256. "
         "For an ambiguous or partial match use literal offset, expect and hex instead of find and replace.",
     ),
     "recovery": (
-        'execute({"file":"Probe.swt","ops":[["recover","Probe"]]})',
+        'execute({"file":"Probe.trs","ops":[["recover","Probe"]]})',
+        "Use .trs for a new map and keep the exact filename of an existing .swt map. "
         "Review the surviving file, method and preview. With --write repeat recover alone "
         "with the binary_sha256 as second argument and commit set to the preview hash. "
         "No stage or draft. An exact backup can restore old labels. Otherwise the map may "
@@ -834,7 +835,7 @@ GUIDES = {
         "Repeat alone with commit set to the preview digest to save.",
     ),
     "batch": (
-        'execute({"file":"A.swt","ops":[["info"],["find","speed"]]})',
+        'execute({"file":"A.trs","ops":[["info"],["find","speed"]]})',
         (
             "Use [method,...args] or {call,args?,kw?,pick?,as?}. Last result or all labeled results. "
             "One request, up to 512 operations, 256 KiB in and 12 KiB out. Search selection."
@@ -951,7 +952,7 @@ def tools(write):
     filename = {
         "type": "string",
         "maxLength": 128,
-        "description": "One sibling .swt map name",
+        "description": "One sibling map name, .trs or legacy .swt",
     }
     discover = tool(
         "search",

@@ -1,25 +1,25 @@
 # Releasing the Tears editor
 
-## Verify the 0.9.2 website downloads
+## Verify the 0.9.3 website downloads
 
-Use the [tagged release record](https://github.com/shokace/tears/blob/v0.9.2/RELEASE.md) to verify these files after `main` moves. For earlier downloads see the [Sweat 0.9.1 record](https://github.com/shokace/tears/blob/22578519375cbc73a0fc871d0a62c44a12c1b7d1/RELEASE.md). The website’s `/install.py`, `/downloads/latest.json` and checksum files can change with each release.
+Use the [tagged release record](https://github.com/shokace/tears/blob/v0.9.3/RELEASE.md) to verify these files after `main` moves. For earlier downloads see the [Tears 0.9.2 record](https://github.com/shokace/tears/blob/4eca030b2d5fdfa36805cd40245ea68ff1746f17/RELEASE.md) and [Sweat 0.9.1 record](https://github.com/shokace/tears/blob/22578519375cbc73a0fc871d0a62c44a12c1b7d1/RELEASE.md). The website’s `/install.py`, `/downloads/latest.json` and checksum files can change with each release.
 
-**What changed in 0.9.2**
+**What changed in 0.9.3**
 
-Sweat is now Tears. Install the new editor alongside your previous installation. The new launcher, MCP server entry and skill are named `tears`. Use the new launcher to generate a [fresh configuration](MCP.md), reconnect your client and copy the complete new skill directory if you use a local copy. Existing SWT6 and SWTR1 projects keep their `.swt` maps and executable bytes.
+New maps use `.trs`. Existing `.swt` maps still work in the CLI and MCP. You can rename a separate SWT6 or SWTR1 map in either direction without changing the executable, the map bytes or the verification digests. Keep one map per stem. To recover a missing map for an older two-file editor, use `--legacy-swt` on both preview and save. After updating, reconnect your MCP client and refresh any copied skill.
 
 Save both files in an empty directory using the names below. The [installation page](https://tears-lang.org/install/) may suggest shorter names.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| [install-0.9.2.py](https://tears-lang.org/downloads/install-0.9.2.py) | 16,862 | `7b5fd1ab59ec1296d30c40ad58a45598b0c486a0240b3093e943122924e8260f` |
-| [tears-a006a32f6252c34b.zip](https://tears-lang.org/downloads/tears-a006a32f6252c34b.zip) | 714,692 | `a006a32f6252c34b13c39a467253facd04cc1a7839c504ea62dfee7400357a5d` |
+| [install-0.9.3.py](https://tears-lang.org/downloads/install-0.9.3.py) | 16,862 | `850e103560581ce746032a500e1084860086d46c2338a27552ee3ed0a0196eba` |
+| [tears-e2fdaa07ab073921.zip](https://tears-lang.org/downloads/tears-e2fdaa07ab073921.zip) | 716,757 | `e2fdaa07ab07392157318def27850178589933b379438b1ee49a4a9644a487a7` |
 
 From that directory, print the byte count and SHA-256 of each file without importing the installer. On Windows substitute `py -3` for `python3`.
 
 ```sh
-python3 -B -I -c "import hashlib, pathlib; b = pathlib.Path('install-0.9.2.py').read_bytes(); print(len(b), hashlib.sha256(b).hexdigest())"
-python3 -B -I -c "import hashlib, pathlib; b = pathlib.Path('tears-a006a32f6252c34b.zip').read_bytes(); print(len(b), hashlib.sha256(b).hexdigest())"
+python3 -B -I -c "import hashlib, pathlib; b = pathlib.Path('install-0.9.3.py').read_bytes(); print(len(b), hashlib.sha256(b).hexdigest())"
+python3 -B -I -c "import hashlib, pathlib; b = pathlib.Path('tears-e2fdaa07ab073921.zip').read_bytes(); print(len(b), hashlib.sha256(b).hexdigest())"
 ```
 
 **Stop if either size or full digest differs.** The ZIP name contains only the first 16 hex digits. A digest alone cannot authenticate the publisher. Obtain the release record through an independent trusted channel and review the installer before running it.
@@ -30,21 +30,21 @@ Use CPython 3.9–3.14 on Linux, macOS or Windows with x86-64 or ARM64. Both ins
 
 ### Managed install
 
-From the verified downloads directory, install 0.9.2 offline and check the launcher by its full path. On macOS or Linux run the following commands.
+From the verified downloads directory, install 0.9.3 offline and check the launcher by its full path. On macOS or Linux run the following commands.
 
 ```sh
-python3 -B -I install-0.9.2.py --prefix "$HOME/tears-current" --archive tears-a006a32f6252c34b.zip
+python3 -B -I install-0.9.3.py --prefix "$HOME/tears-current" --archive tears-e2fdaa07ab073921.zip
 "$HOME/tears-current/bin/tears" --version
 ```
 
 In Windows PowerShell use the following commands.
 
 ```powershell
-py -3 -B -I install-0.9.2.py --prefix "$HOME\tears-current" --archive tears-a006a32f6252c34b.zip
+py -3 -B -I install-0.9.3.py --prefix "$HOME\tears-current" --archive tears-e2fdaa07ab073921.zip
 & "$HOME\tears-current\bin\tears.cmd" --version
 ```
 
-Expect `tears 0.9.2 (SWT6 executable + map)`. Without `--archive`, the versioned installer uses curl over HTTPS to fetch its pinned ZIP. Either way it checks the size and digest before unpacking and tests the staged editor before switching the active kit.
+Expect `tears 0.9.3 (SWT6 executable + map)`. Without `--archive`, the versioned installer uses curl over HTTPS to fetch its pinned ZIP. Either way it checks the size and digest before unpacking and tests the staged editor before switching the active kit.
 
 ### Source install
 
@@ -66,15 +66,15 @@ After switching, check `--version`, restart MCP and refresh any copied skill. Re
 
 ## Verify from a clean checkout
 
-To reproduce 0.9.2, check out `v0.9.2` and preserve LF line endings. For a new candidate, record its own commit. Start at the source root in a fresh tree without `releases/` or `build/public/`. These commands check the pinned banks, then write archives and checksums without launching applications.
+To reproduce 0.9.3, check out `v0.9.3` and preserve LF line endings. For a new candidate, record its own commit. Start at the source root in a fresh tree without `releases/` or `build/public/`. These commands check the pinned banks, then write archives and checksums without launching applications.
 
 ```sh
 python3 -B package.py
 python3 -B web_release.py --output build/public
 ```
 
-- `package.py` writes `releases/tears.tar.gz` and `releases/tears.tar.gz.sha256`. The 0.9.2 source kit has 100 files, including docs, tests, host references, packaging scripts and both banks under `support/`. The GitHub tag archive also includes `.gitattributes`, `.gitignore` and the CI workflows. The website hashes apply to neither source archive.
-- `web_release.py` writes the website kit under `build/public/`. The 0.9.2 ZIP has 44 files including the Python editor, skill, `LICENSE`, `NOTICE` and the same banks under `packs/`. The script embeds the release manifest in a copy of `tearskit/updates.py` to generate the installer.
+- `package.py` writes `releases/tears.tar.gz` and `releases/tears.tar.gz.sha256`. The 0.9.3 source kit has 101 files, including docs, tests, host references, packaging scripts and both banks under `support/`. The GitHub tag archive also includes `.gitattributes`, `.gitignore` and the CI workflows. The website hashes apply to neither source archive.
+- `web_release.py` writes the website kit under `build/public/`. The 0.9.3 ZIP has 44 files including the Python editor, skill, `LICENSE`, `NOTICE` and the same banks under `packs/`. The script embeds the release manifest in a copy of `tearskit/updates.py` to generate the installer.
 
 For a new version, use `python3 -B web_release.py --output build/public --record --title "Release title" --change "One verified change."` with the same packaging environment. Repeat `--change` for additional items. The command adds the installer and ZIP hashes to `releases.json` without putting the record in its own ZIP. Check the release notes and both hashes before tagging. The site reads the editor version and this record to update the download aliases, page labels and [release history](https://tears-lang.org/updates/).
 

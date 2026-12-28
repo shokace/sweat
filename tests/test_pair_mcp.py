@@ -633,8 +633,8 @@ class PairMCP(unittest.TestCase):
                         "-S",
                         str(ROOT / "tears"),
                         "compare",
-                        "Count.swt",
-                        "CountArm.swt",
+                        "Count.trs",
+                        "CountArm.trs",
                         "--source",
                         digest,
                     ],
@@ -645,8 +645,8 @@ class PairMCP(unittest.TestCase):
             if seen[-1] == "revise":
                 self.call(VERIFY, file=data["file"], draft=token, commit=digest)
         self.assertTrue({"new", "patch", "port", "revise"} <= set(seen))
-        arm = pair.load(self.root / "CountArm.swt")
-        desktop = pair.load(self.root / "Count.swt")
+        arm = pair.load(self.root / "CountArm.trs")
+        desktop = pair.load(self.root / "Count.trs")
         self.assertEqual(arm.spec["origin"], digest)
         self.assertEqual(arm.code.hex(), "60058052c0035fd6")
         self.assertEqual(desktop.code.hex(), "b82a000000ffc0c3")

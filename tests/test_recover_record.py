@@ -331,7 +331,7 @@ class RecoveryWindows(TemporaryFileCase):
         for name, stem, suffix in (("Data", "Data", ""), ("Data.old", "Data.old", ""),
                                    ("Data.Bin", "Data", ".Bin"), ("Data.EXE", "Data", ".EXE")):
             path = self.root / name
-            side = self.root / (stem + ".swt")
+            side = self.root / (stem + ".trs")
             self.assertEqual(recover_file.sibling(path), (side, suffix))
             self.assertEqual(recover_file.companion(side, suffix), path)
         for suffix in ("../Data", ".swt", ".exe/other", ".dat", None):

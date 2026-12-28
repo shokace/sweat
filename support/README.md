@@ -11,7 +11,7 @@ The [source archive](../package.py) and [source installation](../install.py) kee
 
 ## Complete example applications
 
-Each target directory in `probes-v1.zip` contains `Probe` (`Probe.exe` on Windows) and `Probe.swt`. At a fresh destination, `tears create Probe.swt --example` copies the local target's pair byte for byte. The [SWT6 image map](../FORMAT.md#whole-image) covers the entire executable, including its OS header and any signature. The executable needs no map at launch. The map alone cannot restore the program.
+Each target directory in `probes-v1.zip` contains `Probe` (`Probe.exe` on Windows) and `Probe.swt`. The pinned archive keeps its original filenames. At a fresh destination, `tears create Probe.trs --example` copies the local target's pair byte for byte. The [SWT6 image map](../FORMAT.md#whole-image) covers the entire executable, including its OS header and any signature. The executable needs no map at launch. The map alone cannot restore the program.
 
 Sizes are uncompressed bytes. The last three columns give decimal byte offsets from the start of the executable.
 
@@ -26,7 +26,7 @@ Sizes are uncompressed bytes. The last three columns give decimal byte offsets f
 
 The Linux entries issue an exit system call. For each CPU, the macOS and Windows examples have identical `entry` bytes and different OS headers. Both macOS maps cover the ad hoc signature from offset 16,400 to the end of the file.
 
-All six maps share project `e172f1a9c5e14fb4baf198939c1b09af`. The `windows-x86_64` map has an empty origin. The other five declare its artifact as their origin. That artifact is the SHA-256 of the complete `windows-x86_64/Probe.swt` file (`c19f0e5f9a16a57ce0c84eaa7e4850d8e96fa93942417a5807eebaff113bd41d`). Check behavior independently on each destination.
+All six maps share project `e172f1a9c5e14fb4baf198939c1b09af`. The `windows-x86_64` map has an empty origin. The other five declare its artifact as their origin. That artifact is the SHA-256 of the complete `windows-x86_64/Probe.trs` file (`c19f0e5f9a16a57ce0c84eaa7e4850d8e96fa93942417a5807eebaff113bd41d`). Check behavior independently on each destination.
 
 Each map ships with one check, `check.result`, for a launch with no arguments, exit status 42 (35 + 7) and empty stdout.
 

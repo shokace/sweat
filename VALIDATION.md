@@ -9,7 +9,7 @@ python3 -B tears --version
 python3 -B -c "from tearskit.distribution import packs; print(packs())"
 ```
 
-`packs()` checks both archive digests, 48 console and canvas startup layouts and six complete Probe pairs. Packaging preserves the [startup files](https://github.com/shokace/tears/blob/v0.9.2/support/README.md) previously prepared with conventional tools. Probe is a stored whole image with its own entry point and no startup slot. These checks cannot establish how the bytes were originally produced or how they behave on a destination.
+`packs()` checks both archive digests, 48 console and canvas startup layouts and six complete Probe pairs. Packaging preserves the [startup files](https://github.com/shokace/tears/blob/v0.9.3/support/README.md) previously prepared with conventional tools. Probe is a stored whole image with its own entry point and no startup slot. These checks cannot establish how the bytes were originally produced or how they behave on a destination.
 
 ## Verify a source-free label edit
 
@@ -35,11 +35,11 @@ Look for `"verified":true`, `"standalone":true`, `"exit_statuses":[42,28]` and `
 
 The suite covers malformed maps and OS layouts, guarded saves and recovery, ports, hardware observations, live approvals, timing, MCP transport and the example requests in the MCP guide and skill. Updater tests simulate downloads and self-tests. The separate [release check](RELEASE.md#verify-from-a-clean-checkout) exercises both locally packaged kits.
 
-The [0.9.2 workflow](https://github.com/shokace/tears/blob/v0.9.2/.github/workflows/check.yml) requests Python 3.13 and checks the reported target on each of six OS/CPU combinations. Inspect the [run for the exact revision](https://github.com/shokace/tears/actions/workflows/check.yml) and record passes, failures and skips per target. Some tests need platform-specific permissions or download metadata. To include the visible window test, set `TEARS_WINDOW_TEST=1` before running the suite on a desktop with Tk. The workflow does not set this flag. Skips, hardware fixtures and cross-target parsing provide no evidence of execution on that destination.
+The [0.9.3 workflow](https://github.com/shokace/tears/blob/v0.9.3/.github/workflows/check.yml) requests Python 3.13 and checks the reported target on each of six OS/CPU combinations. Inspect the [run for the exact revision](https://github.com/shokace/tears/actions/workflows/check.yml) and record passes, failures and skips per target. Some tests need platform-specific permissions or download metadata. To include the visible window test, set `TEARS_WINDOW_TEST=1` before running the suite on a desktop with Tk. The workflow does not set this flag. Skips, hardware fixtures and cross-target parsing provide no evidence of execution on that destination.
 
 ## Check map recovery
 
-Work with a trusted disposable copy, keeping the original pair and its backup outside the test folder. Record the original digest and permissions. Run `tears recover Probe` twice against the same unmapped copy. The previews must agree. Save with `tears recover Probe --expect BINARY_SHA256 --save PREVIEW_SHA256` after review. Substitute the real filename on Windows. Check both digests with `tears verify Probe.swt --expect PREVIEW_SHA256` and confirm the executable stayed unchanged. Retrying recovery must refuse the existing map.
+Work with a trusted disposable copy, keeping the original pair and its backup outside the test folder. Record the original digest and permissions. Check that renaming a separate `Probe.swt` to `Probe.trs` preserves its verified artifact. Withhold the map before testing recovery. Run `tears recover Probe` twice against the same unmapped copy. The previews must agree. Save with `tears recover Probe --expect BINARY_SHA256 --save PREVIEW_SHA256` after review. Substitute the real filename on Windows. Check both digests with `tears verify Probe.trs --expect PREVIEW_SHA256` and confirm the executable stayed unchanged. Retrying recovery must refuse the existing map.
 
 Repeat in a fresh directory with a matching `--from-map` backup. The saved map must match the backup byte for byte. A fresh description without the backup can legitimately contain fewer names and checks. For SWTR1, test the observed file offsets, annotation changes and rejection of ordinary SWT6 byte edits independently of runtime behavior. A valid recovery digest gives no permission to execute the program.
 
@@ -52,26 +52,26 @@ For an approved Linux label copy, reread every modified span, verify the origina
 Work in a new directory outside the checkout. Use the verified launcher for `tears`, or substitute `python3 -B /absolute/path/to/tears`. Review **both files** before authorizing execution. `verify` checks integrity and layout, plus macOS signatures on a Mac. It cannot establish safety, behavior or the truth of annotations.
 
 ```sh
-tears create Base.swt --example
-tears verify Base.swt
-tears inspect Base.swt --spec
+tears create Base.trs --example
+tears verify Base.trs
+tears inspect Base.trs --spec
 ```
 
-After review, replace `BASE` with the `artifact` from `verify`, the full SHA-256 of `Base.swt`. The map binds the executable by a different digest, `binary_sha256`. The test runs Probe’s named check. The variant copies the executable unchanged and records `BASE` as its origin.
+After review, replace `BASE` with the `artifact` from `verify`, the full SHA-256 of `Base.trs`. The map binds the executable by a different digest, `binary_sha256`. The test runs Probe’s named check. The variant copies the executable unchanged and records `BASE` as its origin.
 
 ```sh
-tears test Base.swt --trust BASE --case check.result
-tears variant Base.swt Copy.swt --source BASE
-tears verify Copy.swt
-tears diff Base.swt Copy.swt
+tears test Base.trs --trust BASE --case check.result
+tears variant Base.trs Copy.trs --source BASE
+tears verify Copy.trs
+tears diff Base.trs Copy.trs
 ```
 
-Confirm equal `binary_sha256` values, zero changed file bytes and distinct artifacts. Replace `COPY` with the reviewed `artifact` for `Copy.swt`. Supply one `--trust` per path in the same order.
+Confirm equal `binary_sha256` values, zero changed file bytes and distinct artifacts. Replace `COPY` with the reviewed `artifact` for `Copy.trs`. Supply one `--trust` per path in the same order.
 
 ```sh
-tears tune Base.swt Copy.swt --trust BASE --trust COPY --rounds 9 --save Measured.swt
-tears verify Measured.swt
-tears inspect Measured.swt --spec
+tears tune Base.trs Copy.trs --trust BASE --trust COPY --rounds 9 --save Measured.trs
+tears verify Measured.trs
+tears inspect Measured.trs --spec
 ```
 
 Expect `"selected":0`, `"decisive":false` and the challenger reason `identical binary`, regardless of timing differences. This control tests selection. Probe is too short to separate arithmetic cost from process startup. For a performance comparison, review a distinct implementation, choose representative checks and independently test other inputs.

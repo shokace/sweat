@@ -60,5 +60,15 @@
     ],
     "installer": "7b5fd1ab59ec1296d30c40ad58a45598b0c486a0240b3093e943122924e8260f",
     "archive": "a006a32f6252c34b13c39a467253facd04cc1a7839c504ea62dfee7400357a5d"
+  },
+  "0.9.3": {
+    "title": "Tears maps now use .trs",
+    "changes": [
+      "New maps use .trs. Existing .swt maps still open and save under their original names in the CLI and MCP.",
+      "Switch extensions by renaming just the map. The executable, map contents and verification hashes stay the same.",
+      "Recovery checks both names before it writes. Use --legacy-swt to recover a missing map for an older two-file editor."
+    ],
+    "installer": "850e103560581ce746032a500e1084860086d46c2338a27552ee3ed0a0196eba",
+    "archive": "e2fdaa07ab07392157318def27850178589933b379438b1ee49a4a9644a487a7"
   }
 }

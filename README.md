@@ -1,13 +1,15 @@
 # Tears
 
-**Start with the binary. No source code required.** Tears builds a `.swt` map from the file you have. You or your AI can inspect the bytes, preview a change and save an edited copy while keeping the original intact. You can also create native programs by supplying machine bytes directly.
+**Start with the binary. No source code required.** Tears builds a `.trs` map from the file you have. You or your AI can inspect the bytes, preview a change and save an edited copy while keeping the original intact. You can also create native programs by supplying machine bytes directly.
 
-Tears is the new name for Sweat. Existing SWT6 and SWTR1 maps keep their `.swt` extension and need no conversion.
+Tears was formerly called Sweat. New maps use **`.trs`**. Existing two-file projects work with **`.swt`** exactly as saved. Use the actual filename in commands and MCP requests.
+
+To switch extensions, close any live session and rename only the map, for example `App.swt` to `App.trs`. Its bytes, digest and matching executable stay the same. Keep one map per stem. For an older editor that supports the same format, rename the map back to `.swt` or use `tears recover App --legacy-swt` when recovering a missing map. Keep single-file SWT4/5 projects with their original editor.
 
 | Keep these files together | Purpose |
 | --- | --- |
 | `App` on Linux or macOS, `App.exe` on Windows, or `App.bin` for a bare target | The native program for one destination |
-| `App.swt` | A map bound to the entire file by SHA-256. SWT6 describes a native application. SWTR1 records observations about other files. |
+| `App.trs` | A map bound to the entire file by SHA-256. SWT6 describes a native application. SWTR1 records observations about other files. |
 
 For a paired application, give Tears the **map path**. It finds the companion by name and target. A desktop executable can run without Tears or the map, subject to its own OS and library requirements. If the map is missing, start with the file you still have.
 
@@ -23,12 +25,12 @@ With an [installed launcher](#install-and-update), you can start elsewhere and r
 python3 -B tears --version
 python3 -B tears hardware
 mkdir ../tears-apps
-python3 -B tears create ../tears-apps/Probe.swt --example
-python3 -B tears verify ../tears-apps/Probe.swt
-python3 -B tears context ../tears-apps/Probe.swt math.combine --depth 1
+python3 -B tears create ../tears-apps/Probe.trs --example
+python3 -B tears verify ../tears-apps/Probe.trs
+python3 -B tears context ../tears-apps/Probe.trs math.combine --depth 1
 ```
 
-Expect `tears 0.9.2 (SWT6 executable + map)`. The `--example` option copies the bundled pair for your desktop. `verify` checks integrity and layout. Its **`artifact`** is the SHA-256 of the complete map. Even editing a note changes it. `binary_sha256` identifies just the native file.
+Expect `tears 0.9.3 (SWT6 executable + map)`. The `--example` option copies the bundled pair for your desktop. `verify` checks integrity and layout. Its **`artifact`** is the SHA-256 of the complete map. Even editing a note changes it. `binary_sha256` identifies just the native file.
 
 Find `math.combine` in the context output. Its `hex` comes from the executable. Its `links` point to `math.left` and `math.right`, which load 35 and 7. The `result` feature appears under `used_by`. The author supplies these relationships.
 
@@ -40,9 +42,9 @@ For a visible label, try `tears text App "Hello"`. Review the exact bytes and su
 
 ## Recover a lost map
 
-Start in a dedicated folder with a regular file you can edit. Give your working copy a simple name such as `App` or `App.exe`. Avoid links, reserved filenames and `.swt` inputs. `tears recover App` previews a new `App.swt` without running the program or changing either file. For `App.exe`, use the full name, including `.exe`. If you have a matching backup, add `--from-map Backup.swt` to both recovery commands.
+Start in a dedicated folder with a regular file you can edit. Give your working copy a simple name such as `App` or `App.exe`. Avoid links, reserved filenames and map inputs (`.trs` or `.swt`). `tears recover App` previews a new `App.trs` without running the program or changing either file. For `App.exe`, use the full name, including `.exe`. If you have a matching backup, add `--from-map Backup.trs` to both recovery commands.
 
-Review the method, ranges and file identity. To save, repeat `tears recover App --expect BINARY_SHA256 --save PREVIEW_SHA256` with the exact `binary_sha256` and `preview` from that review. Use `tears verify App.swt --expect PREVIEW_SHA256` to reopen the pair. An existing map is never overwritten.
+Review the method, ranges and file identity. To save, repeat `tears recover App --expect BINARY_SHA256 --save PREVIEW_SHA256` with the exact `binary_sha256` and `preview` from that review. Use `tears verify App.trs --expect PREVIEW_SHA256` to reopen the pair. An existing map is never overwritten.
 
 An exact backup can restore the original annotations. A recognized Tears layout can yield an editable SWT6 replacement. Other files get a descriptive SWTR1 map of the structure Tears could establish, down to a file extent and digest for opaque input. Old feature names, checks and project history can be missing. Recovery does not translate an application to another OS or CPU.
 
@@ -70,7 +72,7 @@ python3 -B tears mcp --root ../tears-apps --config
 
 Add the returned `tears` entry to that client's stdio settings and reconnect. The server exposes two tools. **search** finds operations or mapped regions. **execute** batches data operations, including draft edits. Neither launches the application. Try this request in the default preview mode.
 
-> Verify `Probe.swt` and check its target against this machine. Trace `result` to `math.combine`, its inputs and `check.result`. Preview subtraction in a new variant called `ProbeMinus.swt`. Read the instruction in both the source and draft. Show me both byte sequences, the revised notes and the new expected exit status. Preserve the original and stop before saving.
+> Verify `Probe.trs` and check its target against this machine. Trace `result` to `math.combine`, its inputs and `check.result`. Preview subtraction in a new variant called `ProbeMinus.trs`. Read the instruction in both the source and draft. Show me both byte sequences, the revised notes and the new expected exit status. Preserve the original and stop before saving.
 
 For a new file, `diff` counts every supplied byte as added. Compare the two reads to isolate the instruction change.
 
@@ -79,7 +81,7 @@ For authorized saves, add `--write` when generating the configuration and reconn
 ## Choose a layout and destination
 
 - **Whole image** accepts a complete first-party ELF64, Mach-O or PE32+ file in a [supported layout](FORMAT.md). Tears adds no startup code. All six Probes use this mode.
-- **Console and canvas** place a native function in a [prebuilt OS startup file](https://github.com/shokace/tears/blob/v0.9.2/support/README.md). These optional hosts were built ahead of time with conventional tools. The editor never rebuilds them.
+- **Console and canvas** place a native function in a [prebuilt OS startup file](https://github.com/shokace/tears/blob/v0.9.3/support/README.md). These optional hosts were built ahead of time with conventional tools. The editor never rebuilds them.
 - **Bare** writes the supplied flat bytes unchanged. Check the board, boot sequence, wiring and load address. Tears does no board discovery or flashing.
 
 Share both files and run `plan` on the destination. A `variant` starts with identical native bytes on the same target. For a different target, supply all destination bytes and explicit ranges with `port`, then test on that target. For tuning, compare reviewed variants under identical checks and [measure again](VALIDATION.md) on each machine.
