@@ -8,7 +8,7 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import VERSION, mcp_stdio, pair, pair_mcp
+from tearskit import VERSION, mcp_stdio, pair, pair_mcp
 
 META = {
     mcp_stdio.PREFIX + "protocolVersion": mcp_stdio.MODERN,
@@ -75,7 +75,9 @@ class Transport(unittest.TestCase):
         self.assertEqual(len(by_id), 7)
         self.assertEqual(by_id[1]["result"]["capabilities"], {"tools": {}})
         self.assertEqual(by_id[2]["error"]["code"], -32600)
-        self.assertEqual(by_id[3]["result"]["serverInfo"]["version"], VERSION)
+        server = {"name": "tears", "version": VERSION}
+        self.assertEqual(by_id[1]["result"]["_meta"][mcp_stdio.PREFIX + "serverInfo"], server)
+        self.assertEqual(by_id[3]["result"]["serverInfo"], server)
         self.assertEqual([t["name"] for t in by_id[4]["result"]["tools"]], ["search", "execute"])
         self.assertEqual(json.loads(by_id[5]["result"]["content"][0]["text"])["result"], [])
         self.assertEqual(by_id[6]["error"]["code"], -32602)

@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
-from sweatkit import recover_elf
+from tearskit import recover_elf
 
 if __package__:
     from .test_recover_elf import NAMES, SUPPORT, metadata, program_headers

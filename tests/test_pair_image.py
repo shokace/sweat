@@ -10,8 +10,8 @@ import zipfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from sweatkit import pair, pair_checks, pair_host, pair_image, pair_live
-from sweatkit import pair_format as fmt
+from tearskit import pair, pair_checks, pair_host, pair_image, pair_live
+from tearskit import pair_format as fmt
 
 
 def row(p, name):

@@ -5,9 +5,9 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from sweatkit import pair_host, pair_image, recover_macho
-from sweatkit.pair_format import SLOTS
-from sweatkit.recover_macho import describe
+from tearskit import pair_host, pair_image, recover_macho
+from tearskit.pair_format import SLOTS
+from tearskit.recover_macho import describe
 
 
 ARM64 = 0x0100000C

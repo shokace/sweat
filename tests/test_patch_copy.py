@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import pair_cli, pair_io, pair_mcp, recover_file, recover_record
+from tearskit import pair_cli, pair_io, pair_mcp, recover_file, recover_record
 
 
 def digest(data):

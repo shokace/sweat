@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT))
 
-from sweatkit import VERSION, distribution as dist, mcp_stdio, pair, updates
-from sweatkit.pair_format import require, sha
+from tearskit import VERSION, distribution as dist, mcp_stdio, pair, updates
+from tearskit.pair_format import require, sha
 
 
 def _inputs(names):
@@ -30,21 +30,21 @@ def _checksum(path, digest, filename):
 
 
 def _source_kit(destination, expected):
-    archive = ROOT / "releases" / "sweat.tar.gz"
+    archive = ROOT / "releases" / "tears.tar.gz"
     digest = sha(archive.read_bytes())
     _checksum(archive.with_suffix(".gz.sha256"), digest, archive.name)
     with tarfile.open(archive, "r:gz") as tar:
         require(
-            tar.getnames() == ["sweat/" + name for name in sorted(expected)],
+            tar.getnames() == ["tears/" + name for name in sorted(expected)],
             "unexpected source kit inventory",
         )
         for item in tar.getmembers():
-            name = item.name.removeprefix("sweat/")
+            name = item.name.removeprefix("tears/")
             data = expected[name]
             require(
                 item.isfile()
                 and item.size == len(data)
-                and item.mode == (0o755 if name == "sweat" else 0o644),
+                and item.mode == (0o755 if name == "tears" else 0o644),
                 "unexpected source file " + name,
             )
             # Only materialize verified regular files at allowlisted paths.
@@ -72,7 +72,7 @@ def _web_kit(expected):
         for item in kit.infolist():
             name = item.filename
             require(
-                item.external_attr >> 16 == (0o100755 if name == "sweat" else 0o100644)
+                item.external_attr >> 16 == (0o100755 if name == "tears" else 0o100644)
                 and item.file_size == len(expected[name])
                 and kit.read(item) == expected[name],
                 "web kit differs from checkout at " + name,
@@ -82,7 +82,7 @@ def _web_kit(expected):
             (downloads / (name + ".txt")).read_bytes() == expected[name],
             "incorrect web license " + name,
         )
-    template = dist.relative("sweatkit/updates.py").read_text(encoding="utf-8")
+    template = dist.relative("tearskit/updates.py").read_text(encoding="utf-8")
     keys = ("schema", "version", "size", "sha256", "archive")
     pin = {key: release[key] for key in keys}
     installer = public / "install.py"
@@ -101,7 +101,7 @@ def _runner(home):
     env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(("PYTHON", "SWEAT", "VIRTUAL_ENV"))
+        if not key.startswith(("PYTHON", "TEARS", "VIRTUAL_ENV"))
     }
     locations = "HOME USERPROFILE APPDATA LOCALAPPDATA TMP TEMP TMPDIR"
     for key in locations.split():
@@ -123,7 +123,7 @@ def _runner(home):
 
 
 def _mcp(run, config, entry, home, artifact):
-    server = config["mcpServers"]["sweat"]
+    server = config["mcpServers"]["tears"]
     args = server["args"]
     require(
         Path(server["command"]).samefile(sys.executable)
@@ -157,7 +157,24 @@ def _mcp(run, config, entry, home, artifact):
     )
 
 
-def _exercise(run, home, prefix, entry, example):
+def _prior_installation(prefix):
+    """Both installers may share a user prefix with a pre-rename release."""
+    launcher = prefix / "bin" / ("sweat.cmd" if os.name == "nt" else "sweat")
+    previous = prefix / "share" / "sweat"
+    launcher.parent.mkdir(parents=True)
+    previous.mkdir(parents=True)
+    launcher.write_bytes(b"previous launcher")
+    (previous / "current.json").write_bytes(b"previous receipt")
+    return launcher, previous, updates.inventory(previous)
+
+
+def _exercise(run, home, prefix, entry, example, previous):
+    old_launcher, old_home, old_digest = previous
+    require(
+        old_launcher.read_bytes() == b"previous launcher"
+        and updates.inventory(old_home) == old_digest,
+        "installer changed the previous installation",
+    )
     command = [updates.launcher(prefix)]
     if os.name == "nt":
         cmd = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
@@ -168,7 +185,7 @@ def _exercise(run, home, prefix, entry, example):
 
     version = run(*command, "--version").stdout.split()[:2]
     require(
-        version == [b"sweat", VERSION.encode()], "installed launcher version differs"
+        version == [b"tears", VERSION.encode()], "installed launcher version differs"
     )
     saved = cli("create", "Probe.swt", "--example")
     path = home / "Probe.swt"
@@ -216,18 +233,20 @@ def main():
         digest = _source_kit(extracted, archive)
         home, prefix = root / "source-user", root / "source prefix"
         run = _runner(home)
+        previous = _prior_installation(prefix)
         receipt = run(
             sys.executable, "-EB", "-S", extracted / "install.py", "--prefix", prefix
         )
         folder = Path(json.loads(receipt.stdout)["home"])
         require(
-            folder.parent == prefix / "share/sweat", "source install escaped prefix"
+            folder.parent == prefix / "share/tears", "source install escaped prefix"
         )
-        _exercise(run, home, prefix, folder / "sweat", example)
+        _exercise(run, home, prefix, folder / "tears", example, previous)
         _installed(folder, source)
 
         home, prefix = root / "web-user", root / "web prefix"
         run = _runner(home)
+        previous = _prior_installation(prefix)
         command = [sys.executable, "-IB", installer, "--prefix", prefix, "--archive"]
         corrupt = root / "damaged.zip"
         altered = bytearray(download.read_bytes())
@@ -240,12 +259,12 @@ def main():
             "damaged archive reached installation",
         )
         run(*command, download)
-        managed = prefix / "share/sweat"
+        managed = prefix / "share/tears"
         current = updates.state(managed)["current"]
         require(
             current["release"] == release, "active receipt differs from web manifest"
         )
-        _exercise(run, home, prefix, managed / "launch.py", example)
+        _exercise(run, home, prefix, managed / "launch.py", example, previous)
         tree = _installed(managed / current["folder"], web)
         require(current["tree"] == tree, "installed tree differs from receipt")
     print(

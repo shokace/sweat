@@ -11,8 +11,8 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import pair_cli, pair_launch, pair_mcp, recover_record
-from sweatkit.recover_file import Source
+from tearskit import pair_cli, pair_launch, pair_mcp, recover_record
+from tearskit.recover_file import Source
 
 
 # Only e_ident. There is no ELF header body, loadable segment or program.

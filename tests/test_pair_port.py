@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sweatkit import pair
+from tearskit import pair
 
 ROOT = Path(__file__).resolve().parents[1]
 # Blend is an unsigned 16-bit sensor filter. A carries weight 3, B weight 5.
@@ -115,7 +115,7 @@ class Connection:
         self.counter = 0
         self.child = sp.Popen(
             [
-                *(command or [sys.executable, "-EB", "-S", str(ROOT / "sweat")]),
+                *(command or [sys.executable, "-EB", "-S", str(ROOT / "tears")]),
                 "mcp",
                 "--root",
                 str(path),
@@ -227,7 +227,7 @@ class Port(unittest.TestCase):
                     sys.executable,
                     "-EB",
                     "-S",
-                    str(ROOT / "sweat"),
+                    str(ROOT / "tears"),
                     "test",
                     path,
                     "--trust",

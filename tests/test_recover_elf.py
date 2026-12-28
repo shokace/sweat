@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import recover_elf
+from tearskit import recover_elf
 
 
 SUPPORT = Path(__file__).resolve().parents[1] / "support"

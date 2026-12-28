@@ -154,7 +154,10 @@ def normalize(spec, length):
     span = number(spec.get("span", 0), MAX_CODE, "invalid memory span")
     w = number(spec.get("width", 0), 4096, "invalid width")
     h = number(spec.get("height", 0), 4096, "invalid height")
-    title = text(spec.get("title", ""), 79, "title exceeds 79 printable UTF-8 bytes")
+    # Pinned canvas hosts have a built-in fallback. Preserve explicit empty
+    # titles when reading old maps and supply the new name only when omitted.
+    default_title = "Tears" if kind == "canvas" else ""
+    title = text(spec.get("title", default_title), 79, "title exceeds 79 printable UTF-8 bytes")
     base = number(
         spec.get("load_address", 0), (1 << 64) - length, "invalid load address"
     )

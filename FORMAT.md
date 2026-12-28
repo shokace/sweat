@@ -1,10 +1,10 @@
-# Sweat map formats
+# Tears map formats
 
 An `.swt` file starts with a format marker. The ordinary editor uses SWT6. [Descriptive recovery maps](#descriptive-recovery-maps) use a separate marker and reader.
 
 ## SWT6 binary map, version 1
 
-Each Sweat pair has two sibling files. The **native file** contains the complete program for one target. The **`.swt` map** describes its layout, names, relationships and expected behavior. A desktop executable can run without the map. A map alone cannot recover the program.
+Each Tears pair has two sibling files. The **native file** contains the complete program for one target. The **`.swt` map** describes its layout, names, relationships and expected behavior. A desktop executable can run without the map. A map alone cannot recover the program.
 
 | Kind | Native file paired with `Probe.swt` | Application offset zero |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Each Sweat pair has two sibling files. The **native file** contains the complete
 | `console`, `canvas` | `Probe` for Linux or macOS, `Probe.exe` for Windows | First supplied byte inside the fixed host |
 | `bare` | `Probe.bin` | First byte of the flat image |
 
-The target and kind determine the companion suffix, even when reading on a different OS. The map has no companion path field. Keep the stems identical when renaming. The [file reader](sweatkit/pair_io.py) requires single-link regular files and rejects symlinks and Windows reparse points.
+The target and kind determine the companion suffix, even when reading on a different OS. The map has no companion path field. Keep the stems identical when renaming. The [file reader](tearskit/pair_io.py) requires single-link regular files and rejects symlinks and Windows reparse points.
 
 - Use a stem matching `[A-Za-z0-9_][A-Za-z0-9_ .-]{0,123}`. Reject `..` anywhere, a trailing space or dot, or a stem already ending in `.swt` in any case.
 - Take the part before the first dot and trim trailing spaces. Reject `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9` and `LPT0`–`LPT9` case-insensitively. Append the lowercase suffix `.swt` to the full stem for the map.
@@ -90,13 +90,13 @@ A **check** contains `u32 exit` in 0–255, `bytes[32] stdout_sha256`, a `u16` a
 
 ## Authoring and normalization
 
-The editor accepts a description object alongside the application bytes. The following are the fields accepted by [`normalize`](sweatkit/pair_format.py). Use exact keys and types, arrays for lists, integers for numbers and lowercase hex for digests (64 digits) and project IDs (32 digits). Unknown fields, duplicate JSON keys, booleans in integer fields and floating-point numbers are invalid. Defaults apply to omitted object fields. The wire format always includes the fixed fields, string lengths and counts.
+The editor accepts a description object alongside the application bytes. The following are the fields accepted by [`normalize`](tearskit/pair_format.py). Use exact keys and types, arrays for lists, integers for numbers and lowercase hex for digests (64 digits) and project IDs (32 digits). Unknown fields, duplicate JSON keys, booleans in integer fields and floating-point numbers are invalid. Defaults apply to omitted object fields. The wire format always includes the fixed fields, string lengths and counts.
 
 | Field | Rule when creating a pair |
 | --- | --- |
 | `target`, `kind` | The core requires a concrete target and defaults the kind to `console`. Before normalization, CLI creation resolves an omitted target or `local` to the current machine and defaults a device target to `bare`. |
 | `project`, `origin` | A missing project gets 16 random bytes. A missing origin becomes `""`, encoded as 32 zero bytes. An explicit origin digest must be nonzero. For newly authored bytes the CLI and MCP reject a source link on plain creation. Use `port` or `variant` for a source-linked pair. |
-| `span`, `width`, `height`, `title` | Default to `0`, `0`, `0`, `""`. A canvas requires both dimensions in 1–4,096 and `4 × width × height ≤ span`. Its title may be empty. Every other kind requires zero dimensions and an empty title. |
+| `span`, `width`, `height`, `title` | Numeric fields default to `0`. A canvas requires both dimensions in 1–4,096 and `4 × width × height ≤ span`. Omitting a canvas title defaults to `Tears`. An explicit empty title stays empty. Every other kind requires zero dimensions and an empty title. |
 | `load_address` | Defaults to zero. For `bare` it supplies the preferred address. For desktop kinds it must be zero in the description. The reader derives the actual preferred address from the whole file or fixed host. |
 | `dependencies`, `checks`, `requires` | Default to `[]`, `[]`, `{}`. An empty requirements object clears bit 0. |
 | `ranges` | Required for `image` and for every port or full revision. Otherwise omission creates a single `function` named `entry` at offset zero covering all supplied bytes. An explicit empty array always fails coverage. |
@@ -148,13 +148,13 @@ Medians are positive. Deviation may be zero. All three are at most 120,000,000,0
 - `20 × (c − 1) × sum(binomial(n, k) for k = w…n) ≤ 2ⁿ`
 - `20 × median_ns ≤ 19 × baseline_ns + 20`, allowing for rounding
 
-The [measurement policy](sweatkit/pair_tune.py) compares complete check suites after one warmup. A sample sums wall time for all cases, including startup, output and supervision. The baseline wins a round if faster than every challenger. A challenger wins if faster than the baseline in that round. Its paired gain is the baseline time minus its own time. The tool compares unrounded samples, then rounds reported medians and deviations to the nearest nanosecond, with ties to even.
+The [measurement policy](tearskit/pair_tune.py) compares complete check suites after one warmup. A sample sums wall time for all cases, including startup, output and supervision. The baseline wins a round if faster than every challenger. A challenger wins if faster than the baseline in that round. Its paired gain is the baseline time minus its own time. The tool compares unrounded samples, then rounds reported medians and deviations to the nearest nanosecond, with ties to even.
 
 An eligible challenger must also have different native bytes, a drop in median time and a median paired gain each at least 5% of the baseline median, and a median paired gain greater than three times the paired gain's median absolute deviation. The tool ranks qualifiers by median, deviation and input order, retaining the baseline if none qualify. **The map contains no raw trials or paired gains.** A reader can check the stored summary for consistency but cannot reproduce the decision or prove that measurements occurred. A variant, full revision or change to native bytes or descriptions drops calibration. A no-op edit preserves it.
 
 ### Class digests
 
-Use the [reported hardware fields](sweatkit/hardware.py) as inputs to [`classes`](sweatkit/pair_profile.py). For each array below, hash the UTF-8 bytes of Python's `json.dumps(array, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)` with no final newline. JSON serves only as hash input.
+Use the [reported hardware fields](tearskit/hardware.py) as inputs to [`classes`](tearskit/pair_profile.py). For each array below, hash the UTF-8 bytes of Python's `json.dumps(array, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)` with no final newline. JSON serves only as hash input.
 
 1. `cpu_class` hashes `[target, processor, cpu_details, sorted_unique_features, translated_probe]`. Sort the distinct feature strings. This digest is used by `exclude_cpu`.
 2. `class_id` hashes `[cpu_class_hex, os_version, logical_cpus, ram_bytes, sorted_gpu_pairs]`. Use the 64-character lowercase hex CPU digest. Each GPU contributes `[name, backend]` as strings, sorted by name and then backend, retaining duplicates. This digest is used by calibration.
@@ -169,7 +169,7 @@ On Linux, CPU details can include counts of cache domains visible to the allowed
 
 An `image` supplies the complete desktop file. Start is zero, length equals file size and the preferred address equals the image base. The file must contain exactly one ASCII `SWT6:IMAGE:v1!!!` marker, wholly within the first 4,096 bytes. The marker declares the layout and confers no trust.
 
-The [image reader](sweatkit/pair_image.py) accepts a restricted layout. Take nonempty file-backed extents **in header order**, including the PE header extent. The first starts at file offset zero and defines the base by its preferred address. Each subsequent extent starts at the previous end. All must fit, the last ends at EOF and each preferred address equals `base + file_offset`. Zero-fill beyond the file-backed part adds no coverage. A load segment or section cannot be both writable and executable under the platform checks below.
+The [image reader](tearskit/pair_image.py) accepts a restricted layout. Take nonempty file-backed extents **in header order**, including the PE header extent. The first starts at file offset zero and defines the base by its preferred address. Each subsequent extent starts at the previous end. All must fit, the last ends at EOF and each preferred address equals `base + file_offset`. Zero-fill beyond the file-backed part adds no coverage. A load segment or section cannot be both writable and executable under the platform checks below.
 
 Require a `data` range starting at zero and ending no later than the OS entry. A `function` named `entry` must start exactly at that entry offset, fit wholly in one executable file-backed extent and end no later than the signature start (EOF on Linux and Windows). ARM64 entry offsets must be divisible by four. Only `entry` has a prescribed name. These rules check layout, without validating instructions or proving that an OS will load the file.
 
@@ -194,7 +194,7 @@ Require a `data` range starting at zero and ending no later than the OS entry. A
 
 ### Fixed desktop host
 
-For `console` and `canvas`, the [host reader](sweatkit/pair_host.py) checks the [pinned host bank](https://github.com/shokace/sweat/blob/v0.9.1/support/README.md) and selects the smallest slot that fits the supplied length. Slot indices 0–3 correspond to 4,096, 16,384, 65,536 and 524,288 bytes. The ZIP member is `<target>-<index>` for console or `<target>-<index>-canvas` for canvas.
+For `console` and `canvas`, the [host reader](tearskit/pair_host.py) checks the [pinned host bank](https://github.com/shokace/tears/blob/v0.9.2/support/README.md) and selects the smallest slot that fits the supplied length. Slot indices 0–3 correspond to 4,096, 16,384, 65,536 and 524,288 bytes. The ZIP member is `<target>-<index>` for console or `<target>-<index>-canvas` for canvas.
 
 Find the unique ASCII markers `SWT6:TEXT:SLOT!!` and `SWT6:HOST:EMPTY!` in the **blank template**. They begin the slot and descriptor respectively. Each marker is 16 bytes and the rest of each reserved area is initially zero. Both areas must end at or before the signature boundary. The final slot starts with the supplied bytes and has zero padding through its capacity, including when the supplied length is below 16. The host calls the function at the start of the slot. Only the supplied bytes need range coverage. An explicit range named `entry` is optional here.
 
@@ -211,7 +211,7 @@ The host's packed 160-byte descriptor must match the map exactly. Offsets below 
 | 72 | UTF-8 title padded with zeros to 80 bytes |
 | 152 | `u32` width followed by `u32` height |
 
-All remaining bytes before the OS signature must equal the blank template, with EOF as the boundary on Linux and Windows. The [host](https://github.com/shokace/sweat/blob/v0.9.1/host/native.c) calls the supplied function with two unsigned inputs, a buffer pointer and a length. For [canvas](https://github.com/shokace/sweat/blob/v0.9.1/host/native_canvas.h) the inputs are frame number and button mask. Row-major RGBA pixels occupy the first `4 × width × height` bytes of the memory span.
+All remaining bytes before the OS signature must equal the blank template, with EOF as the boundary on Linux and Windows. The [host](https://github.com/shokace/tears/blob/v0.9.2/host/native.c) calls the supplied function with two unsigned inputs, a buffer pointer and a length. For [canvas](https://github.com/shokace/tears/blob/v0.9.2/host/native_canvas.h) the inputs are frame number and button mask. Row-major RGBA pixels occupy the first `4 × width × height` bytes of the memory span.
 
 ### macOS signature handling
 
@@ -225,7 +225,7 @@ The flat file consists entirely of supplied bytes. Start is zero, length equals 
 
 ## Local checks
 
-These are [runner rules](sweatkit/pair_checks.py), separate from the wire limits. A map may store checks for any kind. The [local review](sweatkit/pair_live.py) requires a matching, eligible desktop target, explicit approval of the exact map artifact, executable permission and successful pair and platform checks. It rejects macOS quarantine or Windows download markers on either sibling where applicable. Execution uses the caller's privileges.
+These are [runner rules](tearskit/pair_checks.py), separate from the wire limits. A map may store checks for any kind. The [local review](tearskit/pair_live.py) requires a matching, eligible desktop target, explicit approval of the exact map artifact, executable permission and successful pair and platform checks. It rejects macOS quarantine or Windows download markers on either sibling where applicable. Execution uses the caller's privileges.
 
 | Kind | Arguments accepted by `test` and `tune` | Standard output to hash |
 | --- | --- | --- |
@@ -240,7 +240,7 @@ Numeric arguments must contain 1–20 ASCII digits each and have a value below 2
 
 ## Checking an implementation
 
-The [map codec](sweatkit/pair_format.py), [profile records](sweatkit/pair_profile.py) and [pair reader](sweatkit/pair.py) implement these checks. The [bundled examples](https://github.com/shokace/sweat/blob/v0.9.1/support/README.md) provide six existing pairs that can be inspected without executing them. In `support/probes-v1.zip`, read `linux-x86_64/Probe.swt` and `linux-x86_64/Probe` as a reference case.
+The [map codec](tearskit/pair_format.py), [profile records](tearskit/pair_profile.py) and [pair reader](tearskit/pair.py) implement these checks. The [bundled examples](https://github.com/shokace/tears/blob/v0.9.2/support/README.md) provide six existing pairs that can be inspected without executing them. In `support/probes-v1.zip`, read `linux-x86_64/Probe.swt` and `linux-x86_64/Probe` as a reference case.
 
 | Value | Expected result |
 | --- | --- |
@@ -253,11 +253,11 @@ The [map codec](sweatkit/pair_format.py), [profile records](sweatkit/pair_profil
 
 Range 6 (`entry`) spans native offsets `[256, 275)`. Range 9 (`math.combine`) spans `[266, 268)` at preferred address `0x40010a`. Range 11 (`result`) is a feature linking to indices 6, 9 and 10. The check `check.result` has no arguments, expects exit 42 and hashes empty stdout. Its single link is `0b 00` at map offset 1,065, pointing to `result`. The map ends there.
 
-For rejection cases, see the tests for [map records and hosts](https://github.com/shokace/sweat/blob/v0.9.1/tests/test_pair.py), [whole images](https://github.com/shokace/sweat/blob/v0.9.1/tests/test_pair_image.py) and [requirements and calibration](https://github.com/shokace/sweat/blob/v0.9.1/tests/test_pair_profile.py).
+For rejection cases, see the tests for [map records and hosts](https://github.com/shokace/tears/blob/v0.9.2/tests/test_pair.py), [whole images](https://github.com/shokace/tears/blob/v0.9.2/tests/test_pair_image.py) and [requirements and calibration](https://github.com/shokace/tears/blob/v0.9.2/tests/test_pair_profile.py).
 
 ## Descriptive recovery maps
 
-A program outside the SWT6 layouts can still have a sibling `.swt`. The [SWTR1 reader](sweatkit/recover_record.py) uses a distinct envelope. Byte zero is the first file byte. Regions can overlap. No virtual address, ABI, behavior, execution permission or line of descent follows from a description.
+A program outside the SWT6 layouts can still have a sibling `.swt`. The [SWTR1 reader](tearskit/recover_record.py) uses a distinct envelope. Byte zero is the first file byte. Regions can overlap. No virtual address, ABI, behavior, execution permission or line of descent follows from a description.
 
 | File offset | Length | Contents |
 | ---: | ---: | --- |
@@ -274,4 +274,4 @@ The entire record is at most 16 MiB. The canonical encoder sorts object keys, em
 
 Recovery can preserve an exact matching backup, including its annotations. Fresh descriptions use available ELF, PE, Mach-O, WebAssembly or script metadata. Mach-O universal slices have separate observations. Conventional NSIS overlays may expose stored block names. Compressed member contents and signatures remain unverified. Unsupported input still gets a digest and, for nonempty files, a full-file extent. Treat every name, header and annotation as untrusted.
 
-Files up to 8 MiB can be held in memory. Larger files are hashed in full and inspected through a bounded cache of 16 pages of 64 KiB, with at most 64 MiB of page loads per metadata pass. If scanning exceeds its budget, Sweat retains the digest and file coverage. Use `read` windows of 1–4,096 bytes for closer inspection. [Recovery](MCP.md#recover-a-missing-map) and ordinary annotation saves never change a companion. A reviewed [binary copy](MCP.md#edit-a-binary-copy) or [label copy](MCP.md#copy-a-display-label) has its own filename, digest, observations and annotations. The new record binds the full edited file, even if the changed spans total only a few bytes.
+Files up to 8 MiB can be held in memory. Larger files are hashed in full and inspected through a bounded cache of 16 pages of 64 KiB, with at most 64 MiB of page loads per metadata pass. If scanning exceeds its budget, Tears retains the digest and file coverage. Use `read` windows of 1–4,096 bytes for closer inspection. [Recovery](MCP.md#recover-a-missing-map) and ordinary annotation saves never change a companion. A reviewed [binary copy](MCP.md#edit-a-binary-copy) or [label copy](MCP.md#copy-a-display-label) has its own filename, digest, observations and annotations. The new record binds the full edited file, even if the changed spans total only a few bytes.

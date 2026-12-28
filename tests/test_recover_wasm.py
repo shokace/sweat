@@ -2,7 +2,7 @@
 
 import unittest
 
-from sweatkit.recover_wasm import describe
+from tearskit.recover_wasm import describe
 
 
 HEADER = b"\0asm\x01\0\0\0"

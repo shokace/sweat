@@ -4,7 +4,7 @@ import gzip
 import hashlib
 import tarfile
 
-from sweatkit.distribution import (
+from tearskit.distribution import (
     DATA,
     DOCS,
     HOME,
@@ -22,14 +22,14 @@ def package():
     files = [*PYTHON, *DATA, *SKILL, *DOCS, *SOURCES, *RESULTS, *hosts]
     if len(set(files)) != len(files):
         raise SystemExit("duplicate release input")
-    label = "sweat"
+    label = "tears"
     out = HOME / "releases" / (label + ".tar.gz")
     out.parent.mkdir(exist_ok=True)
 
     def metadata(info):
         info.uid = info.gid = info.mtime = 0
         info.uname = info.gname = ""
-        info.mode = 0o755 if info.name.endswith("/sweat") else 0o644
+        info.mode = 0o755 if info.name.endswith("/tears") else 0o644
         return info
 
     with (

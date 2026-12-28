@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import pair, pair_cli, pair_live, pair_mcp, pair_profile as profile
-from sweatkit import pair_format as fmt, pair_tune
+from tearskit import pair, pair_cli, pair_live, pair_mcp, pair_profile as profile
+from tearskit import pair_format as fmt, pair_tune
 
 HOST = dict(
     target="linux-x86_64",

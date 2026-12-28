@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from sweatkit import pair, pair_format, pair_io, recover_file, recover_record
+from tearskit import pair, pair_format, pair_io, recover_file, recover_record
 
 
 def envelope(payload):

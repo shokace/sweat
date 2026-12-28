@@ -202,6 +202,7 @@ class _Publication:
         self.parent = meta.parent
         self.root = self.parent.lstat()
         require(stat.S_ISDIR(self.root.st_mode), "use a direct workspace directory")
+        # Existing writers and recovery journals must share this same lock.
         self.lock = self.parent / ("." + meta.name + ".sweat-lock")
         self.pending = {}
         self.committed = []

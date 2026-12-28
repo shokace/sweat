@@ -13,8 +13,8 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import direct, mcp_stdio, pair, pair_workspace
-from sweatkit import pair_mcp as mcp
+from tearskit import direct, mcp_stdio, pair, pair_workspace
+from tearskit import pair_mcp as mcp
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "Answer.swt"
@@ -87,8 +87,8 @@ class PairMCP(unittest.TestCase):
                 self.call([[method]], commit="new")
         self.assertFalse(list(self.root.iterdir()))
         program = (
-            "from sweatkit import pair_cli, pair_mcp; import sys, json; "
-            "print(json.dumps(sorted(n for n in sys.modules if n.startswith('sweatkit.'))))"
+            "from tearskit import pair_cli, pair_mcp; import sys, json; "
+            "print(json.dumps(sorted(n for n in sys.modules if n.startswith('tearskit.'))))"
         )
         modules = json.loads(
             subprocess.check_output(
@@ -555,7 +555,7 @@ class PairMCP(unittest.TestCase):
     def test_cli_direct_and_server_config_without_site_packages(self):
         def cli(*args, data=b"", success=True):
             result = subprocess.run(
-                [sys.executable, "-EB", "-S", str(ROOT / "sweat"), *args],
+                [sys.executable, "-EB", "-S", str(ROOT / "tears"), *args],
                 cwd=self.root,
                 input=data,
                 check=False,
@@ -576,7 +576,7 @@ class PairMCP(unittest.TestCase):
         changed = cli(*args, "--write", "--commit", digest, data=json.dumps(PATCH).encode())
         self.assertEqual(changed["status"], "saved")
         self.assertEqual(self.binary.read_bytes().hex(), "b82b000000c3")
-        cfg = cli("mcp", "--root", str(self.root), "--config", "--write")["mcpServers"]["sweat"]
+        cfg = cli("mcp", "--root", str(self.root), "--config", "--write")["mcpServers"]["tears"]
         self.assertIn("--direct", cfg["args"])
         self.assertIn("--write", cfg["args"])
         self.assertIn(str(self.root), cfg["args"])
@@ -631,7 +631,7 @@ class PairMCP(unittest.TestCase):
                         sys.executable,
                         "-EB",
                         "-S",
-                        str(ROOT / "sweat"),
+                        str(ROOT / "tears"),
                         "compare",
                         "Count.swt",
                         "CountArm.swt",

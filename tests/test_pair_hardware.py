@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import hardware as hw, pair_profile
+from tearskit import hardware as hw, pair_profile
 
 
 def cache(level, kind, size, ways, sets, shared):

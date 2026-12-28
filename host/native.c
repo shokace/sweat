@@ -1,4 +1,4 @@
-// Small, ahead-of-time linked platform entry point for Sweat CPU functions.
+// Small, ahead-of-time linked platform entry point for Tears CPU functions.
 // The platform calls swt_entry directly. No instruction loop, JIT or loader.
 typedef unsigned char U8;
 typedef unsigned int U32;
@@ -190,5 +190,5 @@ void mainCRTStartup(void) {
   ExitProcess(app(n, args));
 }
 #else
-void sweat_start(long *s) { finish(app((int)*s, (char **)(s + 1))); }
+void tears_start(long *s) { finish(app((int)*s, (char **)(s + 1))); }
 #endif

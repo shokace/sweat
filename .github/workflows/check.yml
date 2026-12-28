@@ -1,4 +1,4 @@
-name: Native Sweat pairs
+name: Native Tears pairs
 
 "on": [push, pull_request]
 
@@ -30,8 +30,8 @@ jobs:
           architecture: ${{ matrix.arch }}
       - name: Require actual destination and run the standalone byte check
         run: |
-          python -B -c "from sweatkit.hardware import probe; assert probe()['target'] == '${{ matrix.target }}'"
-          python -B sweat selftest
+          python -B -c "from tearskit.hardware import probe; assert probe()['target'] == '${{ matrix.target }}'"
+          python -B tears selftest
       - name: Verify native handoff, direct edits, maps, MCP and editor updates
         run: python -B -W error::ResourceWarning -m unittest discover -v tests
       - name: Package and exercise the isolated editor

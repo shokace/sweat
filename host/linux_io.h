@@ -1,6 +1,6 @@
 // Minimal Linux console adapter. Only standard input, output and process exit.
 #if defined(__aarch64__)
-__asm__(".global _start\n_start:\nmov x0,sp\nbl sweat_start\n");
+__asm__(".global _start\n_start:\nmov x0,sp\nbl tears_start\n");
 static long console(long op, long fd, const void *p, U32 n) {
   register long x8 __asm__("x8") = op;
   register long x0 __asm__("x0") = fd;
@@ -16,7 +16,7 @@ static long console(long op, long fd, const void *p, U32 n) {
 #define WRITE_OP 64
 #define EXIT_OP 93
 #elif defined(__x86_64__)
-__asm__(".global _start\n_start:\nmov %rsp,%rdi\ncall sweat_start\n");
+__asm__(".global _start\n_start:\nmov %rsp,%rdi\ncall tears_start\n");
 static long console(long op, long fd, const void *p, U32 n) {
   __asm__ volatile("syscall"
                    : "+a"(op)

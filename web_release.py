@@ -9,9 +9,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from sweatkit import VERSION
-from sweatkit.distribution import DATA, LICENSES, PYTHON, SKILL, packs, relative
-from sweatkit.updates import SCHEMA, manifest
+from tearskit import VERSION
+from tearskit.distribution import DATA, LICENSES, PYTHON, SKILL, packs, relative
+from tearskit.updates import SCHEMA, manifest
 
 source = Path(__file__).resolve().parent
 
@@ -83,12 +83,12 @@ def main():
         for path, data in sorted(blobs.items()):
             info = zipfile.ZipInfo(path)
             info.create_system = 3
-            info.external_attr = (0o100755 if path == "sweat" else 0o100644) << 16
+            info.external_attr = (0o100755 if path == "tears" else 0o100644) << 16
             # Use stored members so pins reproduce across Python and zlib versions.
             archive.writestr(info, data, compress_type=zipfile.ZIP_STORED)
     data = stream.getvalue()
     sha = hashlib.sha256(data).hexdigest()
-    filename = "sweat-" + sha[:16] + ".zip"
+    filename = "tears-" + sha[:16] + ".zip"
     release = manifest(
         {
             "schema": SCHEMA,
@@ -98,7 +98,7 @@ def main():
             "archive": filename,
         }
     )
-    template = relative("sweatkit/updates.py").read_text(encoding="utf-8")
+    template = relative("tearskit/updates.py").read_text(encoding="utf-8")
     if template.count("BOOT = None") != 1:
         raise SystemExit("Malformed installer template")
     installer = template.replace("BOOT = None", "BOOT = " + repr(release)).encode()
@@ -130,7 +130,7 @@ def main():
             candidate = Path(tmp) / "releases.json"
             candidate.write_bytes(entry)
             candidate.replace(history)
-    print("Sweat", VERSION, filename, len(data), "bytes", sha)
+    print("Tears", VERSION, filename, len(data), "bytes", sha)
 
 
 if __name__ == "__main__":

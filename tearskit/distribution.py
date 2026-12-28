@@ -43,10 +43,10 @@ MODULES = (
     "recover_wasm",
     "updates",
 )
-PYTHON = ["sweat", *["sweatkit/" + name + ".py" for name in MODULES]]
+PYTHON = ["tears", *["tearskit/" + name + ".py" for name in MODULES]]
 DATA = []
 SKILL = [
-    "skills/sweat/" + name
+    "skills/tears/" + name
     for name in (
         "SKILL.md",
         "agents/openai.yaml",
@@ -71,7 +71,7 @@ SOURCES = [
     "install.py",
     "package.py",
     "web_release.py",
-    "sweatkit/distribution.py",
+    "tearskit/distribution.py",
     "tests/release_check.py",
     *[
         "host/" + name

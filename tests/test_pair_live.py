@@ -13,8 +13,8 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import DEFAULT, patch
 
-from sweatkit import pair
-from sweatkit import pair_live as live
+from tearskit import pair
+from tearskit import pair_live as live
 
 TARGET = pair.probe()["target"]
 
@@ -406,7 +406,7 @@ class NativePreview(unittest.TestCase):
         self.assertNotIn("rgb_sha256", result)
 
     @unittest.skipUnless(
-        os.environ.get("SWEAT_WINDOW_TEST") == "1", "requires a Tk desktop"
+        os.environ.get("TEARS_WINDOW_TEST") == "1", "requires a Tk desktop"
     )
     def test_window_closes_after_last_frame(self):
         result = live.run(self.path, self.p.artifact, frames=3, fps=60)

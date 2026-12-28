@@ -3,8 +3,8 @@
 import json
 import unittest
 
-from sweatkit import pair
-from sweatkit.pair_select import MAX_BYTES, select
+from tearskit import pair
+from tearskit.pair_select import MAX_BYTES, select
 
 
 def fixture(extra=0, note="", args=None):

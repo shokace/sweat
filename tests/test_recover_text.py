@@ -7,8 +7,8 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import recover_file, recover_text
-from sweatkit.recover_text import locate
+from tearskit import recover_file, recover_text
+from tearskit.recover_text import locate
 
 
 class TextQueries(unittest.TestCase):

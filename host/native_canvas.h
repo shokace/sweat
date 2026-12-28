@@ -3,7 +3,7 @@
 static U32 width, height, canvas_span;
 static U64 frame, buttons;
 static U8 *const pixels = buffer;
-static char canvas_title[81] = "Sweat";
+static char canvas_title[81] = "Tears";
 
 static int canvas_init(U32 span) {
   canvas_span = span;
@@ -135,7 +135,7 @@ static Result window_proc(void *window, U32 id, U64 w, Result l) {
 }
 
 static int window_loop(U64 max_frames) {
-  static const Wide name[] = L"SweatCanvas";
+  static const Wide name[] = L"TearsCanvas";
   Wide title[81];
   if (!MultiByteToWideChar(65001, 0, canvas_title, -1, title, 81))
     return 5;

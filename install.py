@@ -10,8 +10,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from sweatkit.distribution import DATA, DOCS, PYTHON, SKILL, packs, relative
-from sweatkit.hardware import probe
+from tearskit.distribution import DATA, DOCS, PYTHON, SKILL, packs, relative
+from tearskit.hardware import probe
 
 
 def install(prefix):
@@ -19,13 +19,13 @@ def install(prefix):
     available, hosts = packs()
     if hw["target"] not in available:
         raise SystemExit("No native desktop startup support for this machine")
-    root = prefix / "share" / "sweat"
+    root = prefix / "share" / "tears"
     scripts = prefix / "bin"
     root.mkdir(parents=True, exist_ok=True)
     scripts.mkdir(parents=True, exist_ok=True)
     windows = os.name == "nt"
-    exe = scripts / ("sweat.cmd" if windows else "sweat")
-    marker = "Sweat managed launcher"
+    exe = scripts / ("tears.cmd" if windows else "tears")
+    marker = "Tears managed launcher"
     if (root / "current.json").exists():
         raise SystemExit(
             "This prefix uses the website updater. Choose a separate --prefix for source."
@@ -39,7 +39,7 @@ def install(prefix):
             dest = stage / file
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(relative(file), dest)
-        runner = [sys.executable, "-EB", "-s", str(stage / "sweat")]
+        runner = [sys.executable, "-EB", "-s", str(stage / "tears")]
         sp.run([*runner, "targets"], check=True, stdout=sp.DEVNULL)
         check = json.loads(sp.check_output([*runner, "selftest"], timeout=45))
         if (
@@ -50,7 +50,7 @@ def install(prefix):
             raise SystemExit("Native pair self-test failed")
         dest = root / ("kit-" + Path(tmp).name)
         stage.rename(dest)
-        entry = dest / "sweat"
+        entry = dest / "tears"
         if windows:
             text = f'@echo off\nrem {marker}\n"{sys.executable}" -EB -s "{entry}" %*\n'
         else:
@@ -66,7 +66,7 @@ def install(prefix):
                 home=str(dest),
                 target=hw["target"],
                 packs=available,
-                skill=str(dest / "skills" / "sweat"),
+                skill=str(dest / "skills" / "tears"),
                 architecture=str(dest / "ARCHITECTURE.md"),
             )
         )

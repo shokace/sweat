@@ -22,7 +22,7 @@ static U32 get32(U32 offset) {
     n |= (U32)buffer[offset + j] << (8 * j);
   return n;
 }
-@interface SweatPanel : NSObject <NSWindowDelegate>
+@interface TearsPanel : NSObject <NSWindowDelegate>
 @property(strong) NSWindow *window;
 @property(strong) NSMutableArray<NSView *> *views;
 @property U32 count;
@@ -30,7 +30,7 @@ static U32 get32(U32 offset) {
 @property U64 result;
 - (void)change:(NSControl *)sender;
 @end
-@implementation SweatPanel
+@implementation TearsPanel
 - (void)windowWillClose:(NSNotification *)notification {
   (void)notification;
   [NSApp terminate:nil];
@@ -77,7 +77,7 @@ static int panel(U32 count, U32 span, int test) {
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:test ? NSApplicationActivationPolicyProhibited
                                     : NSApplicationActivationPolicyRegular];
-    SweatPanel *ui = [SweatPanel new];
+    TearsPanel *ui = [TearsPanel new];
     ui.count = count;
     ui.span = span;
     ui.views = [NSMutableArray arrayWithCapacity:count];

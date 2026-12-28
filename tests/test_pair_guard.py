@@ -11,10 +11,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from sweatkit import pair
-from sweatkit import pair_checks as checks
-from sweatkit import pair_image
-from sweatkit import pair_live as live
+from tearskit import pair
+from tearskit import pair_checks as checks
+from tearskit import pair_image
+from tearskit import pair_live as live
 
 TARGET = pair.probe()["target"]
 X64 = bytes.fromhex("b82a000000c3")

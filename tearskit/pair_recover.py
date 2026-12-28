@@ -99,6 +99,7 @@ def _native(source, spec, offset, length):
     # Derive a replacement identity without claiming lineage from a lost map.
     fields = dict(spec)
     if "project" not in fields:
+        # Keep the original v1 prefix so an identical recovery retains its ID.
         fields["project"] = fmt.sha(
             b"Sweat recovery v1\0" + source.path.name.encode() + b"\0"
             + fields["target"].encode() + b"\0" + bytes.fromhex(source.digest)

@@ -5,9 +5,9 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from sweatkit import pair_host, pair_image, recover_macho
-from sweatkit.recover_file import ScanLimit, Window
-from sweatkit.recover_macho import describe
+from tearskit import pair_host, pair_image, recover_macho
+from tearskit.recover_file import ScanLimit, Window
+from tearskit.recover_macho import describe
 
 if __package__:
     from . import test_recover_macho as fixtures

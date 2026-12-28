@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from sweatkit.recover_pe import describe
+from tearskit.recover_pe import describe
 
 
 SUPPORT = Path(__file__).resolve().parents[1] / "support"

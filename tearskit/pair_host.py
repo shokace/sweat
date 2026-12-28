@@ -23,6 +23,7 @@ if not BANK.exists() and (HOME / "support" / "hosts-v1.zip").is_file():
 BANK_SHA256 = "54b5edb5336f7576a55990401c5233c9cd2089e9fb7fdcd7c04fbf61791e9888"
 TEXT = b"SWT6:TEXT:SLOT!!"
 META = b"SWT6:HOST:EMPTY!"
+# This 16-byte descriptor is part of every existing SWT6 console and canvas.
 ABI = b"SWEAT:ABI:00001!"
 
 
@@ -130,6 +131,7 @@ def _codesign(data, *, signing_page_size=None):
             require(not result.returncode, message)
 
         if signing_page_size is not None:
+            # Keep the ad hoc identifier used by the pinned Mach-O signatures.
             run(
                 [
                     "--force", "-s", "-", "--timestamp=none", "-i", "org.sweat.native",

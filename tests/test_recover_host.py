@@ -4,10 +4,10 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from sweatkit import pair
-from sweatkit import pair_format as fmt
-from sweatkit import pair_host as host
-from sweatkit.recover_host import recognize
+from tearskit import pair
+from tearskit import pair_format as fmt
+from tearskit import pair_host as host
+from tearskit.recover_host import recognize
 
 
 CANVAS = {"span": 1024, "width": 17, "height": 9, "title": "Grid · 星"}

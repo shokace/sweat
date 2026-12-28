@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import pair, pair_format, pair_host, pair_image, pair_mcp
-from sweatkit.recover_image import recognize
+from tearskit import pair, pair_format, pair_host, pair_image, pair_mcp
+from tearskit.recover_image import recognize
 
 
 class RecoverImage(unittest.TestCase):

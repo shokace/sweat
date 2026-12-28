@@ -128,7 +128,7 @@ def launch(path, trust):
 @contextlib.contextmanager
 def _snapshot(p, original, path):
     """Make one private executable from the reviewed in-memory bytes."""
-    directory = tempfile.TemporaryDirectory(prefix="sweat-local-")
+    directory = tempfile.TemporaryDirectory(prefix="tears-local-")
     try:
         app = Path(directory.name).resolve() / ("app.exe" if os.name == "nt" else "app")
         with app.open("xb") as out:
@@ -243,7 +243,7 @@ def _child(app, args, *, interactive=False):
             raise ValueError(message) from exc
 
     job = None
-    worker = threading.Thread(target=work, daemon=True, name="sweat-pipes")
+    worker = threading.Thread(target=work, daemon=True, name="tears-pipes")
     try:
         if os.name == "nt":
             job = _windows_job(proc)

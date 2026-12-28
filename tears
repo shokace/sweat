@@ -4,6 +4,6 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from sweatkit.pair_cli import main
+from tearskit.pair_cli import main
 
 raise SystemExit(main())

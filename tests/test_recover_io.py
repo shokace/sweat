@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from sweatkit import pair_io as io
+from tearskit import pair_io as io
 
 OLD = b"reviewed description"
 NEW = b"amended description"
@@ -333,7 +333,7 @@ class RecoveryPublication(unittest.TestCase):
             elif self.path.read_bytes() == NEW:
                 raise ValueError("cancel")
 
-        with patch("sweatkit.pair.parse", return_value=new):
+        with patch("tearskit.pair.parse", return_value=new):
             with patch.object(io, "load", side_effect=[old, old, new]):
                 with self.assertRaisesRegex(ValueError, "cancel"):
                     io.publish(self.path, new, old.artifact, guard)

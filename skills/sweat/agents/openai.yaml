@@ -1,4 +1,0 @@
-interface:
-  display_name: "Sweat"
-  short_description: "Recover maps and edit binary copies without source code"
-  default_prompt: "Use $sweat to inspect this binary, preview a .swt map if missing, then show me a proposed edit to a separate copy."

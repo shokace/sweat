@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import distribution as dist
-from sweatkit import pair, pair_checks, pair_host, pair_io
-from sweatkit import pair_format as fmt
+from tearskit import distribution as dist
+from tearskit import pair, pair_checks, pair_host, pair_io
+from tearskit import pair_format as fmt
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = bytes.fromhex("b82a000000c3")
@@ -320,7 +320,7 @@ class Disk(unittest.TestCase):
 
     def command(self, *args, ok=True, data=b""):
         r = sp.run(
-            [sys.executable, "-EB", "-S", str(ROOT / "sweat"), *map(str, args)],
+            [sys.executable, "-EB", "-S", str(ROOT / "tears"), *map(str, args)],
             cwd=self.folder,
             env=dict(os.environ, PATH=""),
             input=data,
@@ -545,7 +545,7 @@ class Disk(unittest.TestCase):
     def test_mac_signature_and_quarantine_survive_exact_edit(self):
         p = pair.create(bytes.fromhex("40058052c0035fd6"), {"target": "macos-arm64"})
         pair.publish(self.path, p, "new")
-        value = "0081;00000000;Sweat-test;"
+        value = "0081;00000000;Tears-test;"
         sp.run(
             ["/usr/bin/xattr", "-w", "com.apple.quarantine", value, str(self.app)],
             check=True,
@@ -599,7 +599,7 @@ class Distribution(unittest.TestCase):
         )
         self.assertEqual(len(files), len(set(files)))
         self.assertEqual(
-            {p.stem for p in (ROOT / "sweatkit").glob("*.py")},
+            {p.stem for p in (ROOT / "tearskit").glob("*.py")},
             set(dist.MODULES) | {"distribution"},
         )
         for file in files:
@@ -610,5 +610,5 @@ class Distribution(unittest.TestCase):
             set(dist.MODULES)
             & {"model", "machine", "translate", "modules", "native", "code_mode"}
         )
-        self.assertRaises(ValueError, dist.relative, "../sweat/sweat")
+        self.assertRaises(ValueError, dist.relative, "../tears/tears")
         self.assertRaises(ValueError, dist.relative, "/etc/hosts")

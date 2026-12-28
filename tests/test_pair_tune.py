@@ -9,8 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from sweatkit import pair, pair_checks, pair_live
-from sweatkit import pair_tune as tune
+from tearskit import pair, pair_checks, pair_live
+from tearskit import pair_tune as tune
 
 TARGET = pair.probe()["target"]
 
@@ -152,7 +152,7 @@ class LocalComparison(unittest.TestCase):
                 tune.measure(self.paths, [self.trusts[0], "0" * 64])
             with (
                 patch(
-                    "sweatkit.pair_profile.eligibility",
+                    "tearskit.pair_profile.eligibility",
                     side_effect=[{"allowed": True}, {"allowed": False}],
                 ) as eligible,
                 self.assertRaisesRegex(ValueError, "ineligible"),

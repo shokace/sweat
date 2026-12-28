@@ -1,4 +1,4 @@
-"""Sweat native pairs. The application bytes are always supplied by the author.
+"""Tears native pairs. The application bytes are always supplied by the author.
 
 There is intentionally no inverse of the map: a program cannot be reconstructed
 from the descriptions. Edits compare original bytes in the application image.

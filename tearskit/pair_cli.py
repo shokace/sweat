@@ -1,4 +1,4 @@
-"""Sweat's public authoring surface. Only direct machine bytes enter a program."""
+"""The Tears CLI. Only direct machine bytes enter a program."""
 
 import argparse
 import json
@@ -20,14 +20,14 @@ def uint(s):
 
 def parser():
     cli = argparse.ArgumentParser(
-        prog="sweat",
+        prog="tears",
         description="Recover .swt maps, edit binary copies and work with native SWT6 pairs",
         allow_abbrev=False,
     )
     cli.add_argument(
         "--version",
         action="version",
-        version=f"sweat {VERSION} (SWT6 executable + map)",
+        version=f"tears {VERSION} (SWT6 executable + map)",
     )
     sub = cli.add_subparsers(dest="cmd", required=True)
 
@@ -404,7 +404,7 @@ def execute(a):
             args = ["-EB", "-s", entry, "mcp", *mode, "--root", str(root)]
             if a.write:
                 args.append("--write")
-            return {"mcpServers": {"sweat": {"command": sys.executable, "args": args}}}
+            return {"mcpServers": {"tears": {"command": sys.executable, "args": args}}}
         delegated = pair_env.dispatch(selected, sys.argv)
         if delegated is not None:
             return delegated
@@ -524,7 +524,7 @@ def execute(a):
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "init":
         print(
-            f"Sweat {VERSION} uses separate maps. Install from https://sweat-lang.org/install/ to switch formats. Keep 0.7.1 for earlier projects.",
+            f"Tears {VERSION} uses separate maps. Install from https://tears-lang.org/install/ to switch formats. Keep 0.7.1 for earlier projects.",
             file=sys.stderr,
         )
         return 1

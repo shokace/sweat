@@ -1,6 +1,6 @@
-# Sweat capabilities and limits
+# Tears capabilities and limits
 
-Start with a binary and [recover its map](#recover-a-missing-map), or try the [Probe walkthrough](README.md). Prefix CLI commands with `sweat` and replace uppercase placeholders. Keep each `.swt` map beside its native file. Both must be regular files without extra hard links.
+Start with a binary and [recover its map](#recover-a-missing-map), or try the [Probe walkthrough](README.md). Prefix CLI commands with `tears` and replace uppercase placeholders. Keep each `.swt` map beside its native file. Both must be regular files without extra hard links.
 
 For `HASH`, use the reviewed **`artifact`** from `verify` or `inspect`. This is the SHA-256 of the entire map. The map stores the native file's separate `binary_sha256`.
 
@@ -26,7 +26,7 @@ For your own bytes use `create App.swt --bytes FILE --spec -` with JSON map fiel
 | Kind | Supplied bytes and limits |
 | --- | --- |
 | `image` | Complete first-party desktop file up to 8 MiB. Requires the SWT6 image marker, a linear file-backed layout and explicit whole-file ranges including header data and a function named `entry` at the OS entry. |
-| `console` | Native function in a fixed startup file. Sweat selects the smallest fitting slot of 4, 16, 64 or 512 KiB. Buffer `span` up to 8 MiB. |
+| `console` | Native function in a fixed startup file. Tears selects the smallest fitting slot of 4, 16, 64 or 512 KiB. Buffer `span` up to 8 MiB. |
 | `canvas` | Same slot and buffer limits. Each dimension (`width`, `height`) is 1–4,096. The first `4 × width × height` bytes of `span` hold RGBA pixels. |
 | `bare` | Up to 8 MiB exactly as supplied. Verify `load_address`, vectors, peripherals and wiring for the board. No added bootloader, board probing, device access or flashing. |
 
@@ -36,7 +36,7 @@ For macOS whole images, supply the signed file and map its signature as data. Pl
 
 ## Inspect a file before recovery
 
-`sweat identify App.exe` reads the file directly. It checks headers independently of the filename. An unknown input still gets an exact byte count and SHA-256. Missing fields indicate unavailable evidence.
+`tears identify App.exe` reads the file directly. It checks headers independently of the filename. An unknown input still gets an exact byte count and SHA-256. Missing fields indicate unavailable evidence.
 
 | Format | Evidence available from supported layouts |
 | --- | --- |
@@ -45,13 +45,13 @@ For macOS whole images, supply the signed file and map its signature as data. Pl
 | Mach-O | Image kind, bit width and CPU. Universal files report slice identities individually and have no single entry. |
 | WebAssembly, scripts and other bytes | Recognized module structure or interpreter declaration where available. A filename alone cannot establish a runtime or bare target. |
 
-`sweat text App.exe "Hello"` returns [literal matches](MCP.md#find-text-before-mapping) with file offsets and exact hex. Set `--encoding utf-16le` to restrict the search. Pass each `next` to `--start` until `complete` is true. On every page compare the SHA-256 with the first result. The scanner can find overlapping spans. A program can also construct, translate or decompress text at runtime.
+`tears text App.exe "Hello"` returns [literal matches](MCP.md#find-text-before-mapping) with file offsets and exact hex. Set `--encoding utf-16le` to restrict the search. Pass each `next` to `--start` until `complete` is true. On every page compare the SHA-256 with the first result. The scanner can find overlapping spans. A program can also construct, translate or decompress text at runtime.
 
 UI evidence includes matched bytes and offsets for recognizable module or symbol names in the first 64 KiB of files up to 8 MiB, or the first 4 KiB of larger files. A match can be incidental. Absence of a marker says nothing about the rest of the file. A markup or toolkit hint never authorizes a change.
 
 ## Recover a missing map
 
-`sweat recover App` previews a missing `App.swt`. Add `--from-map Backup.swt` for an exact matching backup. Supply `--target DEVICE --load-address ADDRESS` together for a bare `.bin` with a known ABI. Without that information the bytes can still be described as data. Repeat the same preview with `--expect BINARY_SHA256 --save PREVIEW_SHA256` to save only the new map.
+`tears recover App` previews a missing `App.swt`. Add `--from-map Backup.swt` for an exact matching backup. Supply `--target DEVICE --load-address ADDRESS` together for a bare `.bin` with a known ABI. Without that information the bytes can still be described as data. Repeat the same preview with `--expect BINARY_SHA256 --save PREVIEW_SHA256` to save only the new map.
 
 A bundled Probe match recovers its bundled description. A supported whole image or console or canvas layout gets a replacement SWT6 map. The original annotations, project history and checks may be absent. Foreign files get an [SWTR1 map](FORMAT.md#descriptive-recovery-maps) with file-relative observations. Available metadata varies by format and by file. Inspect with `inspect`, `verify`, `context` and `read`. `--strings` scans the selected window for printable ASCII and UTF-16LE labels, and `--text` decodes a complete UTF-8 window.
 
@@ -72,17 +72,17 @@ Use MCP `map` to annotate an SWTR1 file. Use [`patch_copy`](MCP.md#edit-a-binary
 | `diff App.swt Copy.swt` | Review changed byte spans and whether the descriptions differ. |
 | `compare App.swt Port.swt --source HASH` | Review origin, features, requirements, checks and dependencies. Test behavior separately on the destination. |
 
-Platform APIs, networking, GPU pipelines and new targets require their own implementations. Sweat includes no general UI library, driver generator, system emulator or automatic translator for arbitrary apps.
+Platform APIs, networking, GPU pipelines and new targets require their own implementations. Tears includes no general UI library, driver generator, system emulator or automatic translator for arbitrary apps.
 
 ## Run only trusted local code
 
-**These commands run native software with your privileges.** Review both files first. On Linux, `sweat launch App --trust MAP_SHA256 --expect BINARY_SHA256` explicitly runs a trusted, native x86-64 or ARM64 ELF described by SWTR1. Supply each argument with `--arg=VALUE`. The program inherits your environment, access and working directory. This is an ordinary process launch with no sandbox or test harness.
+**These commands run native software with your privileges.** Review both files first. On Linux, `tears launch App --trust MAP_SHA256 --expect BINARY_SHA256` explicitly runs a trusted, native x86-64 or ARM64 ELF described by SWTR1. Supply each argument with `--arg=VALUE`. The program inherits your environment, access and working directory. This is an ordinary process launch with no sandbox or test harness.
 
-For the SWT6 commands below, Sweat checks the local desktop target, declared hardware requirements, execute permission and exact artifact. It rejects macOS quarantine or Windows download markers on either file. A direct OS launch bypasses Sweat's checks.
+For the SWT6 commands below, Tears checks the local desktop target, declared hardware requirements, execute permission and exact artifact. It rejects macOS quarantine or Windows download markers on either file. A direct OS launch bypasses these checks.
 
 - `test App.swt --trust HASH` compares exit status and stdout SHA-256 for 1–32 checks. Select one with `--case NAME`. Image checks take no arguments, console checks take up to two unsigned 64-bit decimal inputs and canvas checks take `--frame N` with N from 1 to 100,000.
 - `live App.swt --trust HASH` supports console and canvas. A visible canvas needs Tk and a desktop. Use `--headless --frames 60` for a bounded run. Enter each reviewed replacement artifact on its own line or type `quit`. Changed native bytes run in a new process with compatible buffer state. Incompatible layouts require a restart.
-- `tune App.swt Copy.swt --trust HASH --trust COPY_HASH` compares a baseline with 1–5 direct variants. Supply one artifact per path in order. Retain the baseline feature names and match its 1–8 checks by name, arguments and expectations. Sweat checks every trial over one warmup and 5–31 interleaved measured rounds, including process startup. Weak evidence selects the baseline. Optional `--save Choice.swt` creates a new pair with [measurement evidence](VALIDATION.md).
+- `tune App.swt Copy.swt --trust HASH --trust COPY_HASH` compares a baseline with 1–5 direct variants. Supply one artifact per path in order. Retain the baseline feature names and match its 1–8 checks by name, arguments and expectations. Tears checks every trial over one warmup and 5–31 interleaved measured rounds, including process startup. Weak evidence selects the baseline. Optional `--save Choice.swt` creates a new pair with [measurement evidence](VALIDATION.md).
 
 ## Automate and maintain
 
@@ -92,4 +92,4 @@ For the SWT6 commands below, Sweat checks the local desktop target, declared har
 
 `update --check` contacts the release site. Only a managed install can apply a newer release with `update --expect ARCHIVE_SHA256` or switch back with `update --rollback` when an intact, compatible previous kit exists. Both actions run a native self-test before switching. After a source reinstall, regenerate the MCP configuration and reconnect. [Release guide](RELEASE.md)
 
-Keep SWT4 and SWT5 projects with the [0.7.1 kit](https://github.com/shokace/sweat/tree/95feb0f5c3187669dbdd5efb3b93c105c9a9bc3a) in a separate directory. The SWT6 editor cannot open or migrate those single-file projects.
+Keep SWT4 and SWT5 projects with the [0.7.1 kit](https://github.com/shokace/tears/tree/95feb0f5c3187669dbdd5efb3b93c105c9a9bc3a) in a separate directory. The SWT6 editor cannot open or migrate those single-file projects.

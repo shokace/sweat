@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import mcp_stdio, pair_cli, pair_io, pair_mcp, recover_record
-from sweatkit.recover_file import Source
+from tearskit import mcp_stdio, pair_cli, pair_io, pair_mcp, recover_record
+from tearskit.recover_file import Source
 
 if __package__:
     from .test_recover_labels import fixture
@@ -154,7 +154,7 @@ class MaplessSearch(Workspace):
         self.assertEqual(page["ui_markers"], [])
         self.assertEqual(page["items"][0]["offset"], 0)
         for size in (4096, 65536):
-            with patch("sweatkit.recover_file.MAX_CODE", 1 if size == 4096 else size + 8):
+            with patch("tearskit.recover_file.MAX_CODE", 1 if size == 4096 else size + 8):
                 tag = b"Qt6Core.dll"
                 self.src.write_bytes(bytes(size-len(tag)) + tag + b".bak")
                 self.assertEqual(self.search()["ui_markers"], [])
@@ -202,7 +202,7 @@ class CombinedLabels(Workspace):
         self.assertEqual([r["encoding"] for r in result["replacements"]], ["ascii", "utf-16le"])
         self.assertEqual([r["offset"] for r in result["replacements"]], [512, 528])
         self.assertEqual(result["replacements"][0]["hex"], b"Hi   ".hex())
-        with patch("sweatkit.recover_labels._replace", side_effect=AssertionError("repeated preview")):
+        with patch("tearskit.recover_labels._replace", side_effect=AssertionError("repeated preview")):
             saved = self.execute(p, labels)
         self.assertEqual(saved["artifact"], p["preview"])
         self.assertEqual(self.src.read_bytes(), fixture())

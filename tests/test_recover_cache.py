@@ -8,7 +8,7 @@ import weakref
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from sweatkit import mcp_stdio, pair_format, pair_io, recover_file, recover_record
+from tearskit import mcp_stdio, pair_format, pair_io, recover_file, recover_record
 
 
 DATA = b"#!inert\n\0"

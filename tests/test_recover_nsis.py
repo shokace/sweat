@@ -5,7 +5,7 @@ import unittest
 import zlib
 from unittest.mock import patch
 
-from sweatkit import recover_nsis as nsis
+from tearskit import recover_nsis as nsis
 
 
 def block(data, deflate):

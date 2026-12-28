@@ -6,8 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from sweatkit import recover_file
-from sweatkit.recover_ui import hints, qt_evidence
+from tearskit import recover_file
+from tearskit.recover_ui import hints, qt_evidence
 
 
 class QtEvidence(unittest.TestCase):

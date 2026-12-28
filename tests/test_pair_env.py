@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import mcp_stdio
-from sweatkit import pair_env as env
+from tearskit import mcp_stdio
+from tearskit import pair_env as env
 
 
 class Environment(unittest.TestCase):
@@ -37,7 +37,7 @@ class Environment(unittest.TestCase):
         self.assertFalse(self.root.exists())
         first = env.setup()
         location = Path(first["environment"])
-        self.assertEqual(location.parent, self.home / ".local/share/sweat/mcp")
+        self.assertEqual(location.parent, self.home / ".local/share/tears/mcp")
         self.assertEqual(location.name, "pairs-py%d.%d" % sys.version_info[:2])
         self.assertTrue(first["created"] and first["isolated"])
         self.assertFalse(first["sandbox"] or first["packages"])
@@ -175,7 +175,7 @@ class Environment(unittest.TestCase):
 
     def test_dispatch_only_calls_this_kit_once(self):
         exe = env.setup(self.root)["python"]
-        args = ["sweat.cmd", "mcp", "--root", str(self.apps), "--env", str(self.root)]
+        args = ["tears.cmd", "mcp", "--root", str(self.apps), "--env", str(self.root)]
         with patch.object(subprocess, "call", return_value=7) as run:
             self.assertIsNone(env.dispatch(sys.executable, args))
             with patch.object(sys, "prefix", str(self.root)):
@@ -184,7 +184,7 @@ class Environment(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     env.dispatch(exe, args)
             with self.assertRaises(ValueError):
-                env.dispatch(exe, ["sweat", "update"])
+                env.dispatch(exe, ["tears", "update"])
             with self.assertRaises(ValueError):
                 env.dispatch(str(self.root / "unrelated.cmd"), args)
             run.assert_not_called()
@@ -211,7 +211,7 @@ class Environment(unittest.TestCase):
         selected = ["--env", str(self.root)]
         receipt = json.loads(self.cli("--setup", *selected))
         self.assertEqual(receipt["python"], env.select(self.root))
-        config = json.loads(self.cli(*selected, *options, "--config"))["mcpServers"]["sweat"]
+        config = json.loads(self.cli(*selected, *options, "--config"))["mcpServers"]["tears"]
         self.assertIn("--env", config["args"])
         self.assertIn(str(self.root), config["args"])
         self.assertIn("--write", config["args"])

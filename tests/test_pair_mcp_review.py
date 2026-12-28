@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import pair, pair_mcp, pair_review
+from tearskit import pair, pair_mcp, pair_review
 
 OLD = bytes.fromhex("b82a000000c3")
 NEW = bytes.fromhex("40058052c0035fd6")

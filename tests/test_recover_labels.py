@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import pair_cli, pair_io, pair_mcp, recover_record, recover_elf
+from tearskit import pair_cli, pair_io, pair_mcp, recover_record, recover_elf
 
 
 def fixture(flags=4, section_flags=2, machine=62):

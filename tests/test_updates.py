@@ -11,14 +11,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 import web_release
-from sweatkit import updates as up
+from tearskit import updates as up
 
 
 def fixture(version, extra=None):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w") as archive:
-        archive.writestr("sweat", version)
-        archive.writestr("skills/sweat/SKILL.md", b"skill")
+        archive.writestr("tears", version)
+        archive.writestr("skills/tears/SKILL.md", b"skill")
         archive.writestr("LICENSE", b"license")
         archive.writestr("NOTICE", b"notice")
         if extra is not None:
@@ -30,13 +30,18 @@ def fixture(version, extra=None):
         "version": version,
         "size": len(data),
         "sha256": digest,
-        "archive": "sweat-" + digest[:16] + ".zip",
+        "archive": "tears-" + digest[:16] + ".zip",
     }, data
 
 
 class TestPackaging(unittest.TestCase):
     def test_kit_contains_exact_unmodified_editor_files(self):
         data = web_release.files()
+        self.assertEqual(up.BASE, "https://tears-lang.org/downloads/")
+        self.assertEqual(up.SCHEMA, "tears.release.v1")
+        self.assertIn("tears", data)
+        self.assertIn("tearskit/updates.py", data)
+        self.assertIn("skills/tears/SKILL.md", data)
         self.assertIn("packs/hosts-v1.zip", data)
         for file in web_release.PYTHON:
             self.assertEqual(data[file], web_release.relative(file).read_bytes())
@@ -50,7 +55,7 @@ class TestUpdates(unittest.TestCase):
         self.addCleanup(suite.cleanup)
         self.work = Path(suite.name).resolve()
         self.prefix = self.work / "private kit"
-        self.root = self.prefix / "share" / "sweat"
+        self.root = self.prefix / "share" / "tears"
         self.cli = up.launcher(self.prefix)
         self.v1, self.z1 = fixture("0.9.9")
         self.v2, self.z2 = fixture("0.10.0")
@@ -65,7 +70,7 @@ class TestUpdates(unittest.TestCase):
         self.addCleanup(test.stop)
 
     def self_test(self, folder, version):
-        self.assertEqual((folder / "sweat").read_bytes(), version.encode())
+        self.assertEqual((folder / "tears").read_bytes(), version.encode())
         self.assertFalse((folder / "not-installed").exists())
 
     def current(self):
@@ -87,7 +92,7 @@ class TestUpdates(unittest.TestCase):
         previous = pointer.read_bytes()
         launcher = self.cli.read_bytes()
         entry = str(self.root / "launch.py")
-        self.assertEqual(up.stable_entry(first / "sweat"), entry)
+        self.assertEqual(up.stable_entry(first / "tears"), entry)
         self.assertEqual(up.update(first, "0.9.9", check=True)["status"], "available")
         self.fetch.assert_called_once_with("latest.json", 4096)
         self.assertEqual(pointer.read_bytes(), previous)
@@ -95,7 +100,7 @@ class TestUpdates(unittest.TestCase):
         second = self.current()
         self.assertEqual(updated["status"], "updated")
         self.assertNotEqual(first, second)
-        self.assertEqual(up.stable_entry(second / "sweat"), entry)
+        self.assertEqual(up.stable_entry(second / "tears"), entry)
         self.assertEqual(self.cli.read_bytes(), launcher)
         self.assertEqual(up.update(second, "0.10.0")["status"], "current")
         self.assertEqual(self.current(), second)
@@ -130,7 +135,7 @@ class TestUpdates(unittest.TestCase):
     def test_bad_path_or_symbolic_link_never_reaches_native_test(self):
         link = zipfile.ZipInfo("skills/out")
         link.external_attr = 0o120777 << 16
-        for path in ["sweatkit/../out", "sweatkit/tool.pyc", "cp39/sweat.pyc", "packs/../out", "skills/C:\\data", link]:
+        for path in ["tearskit/../out", "tearskit/tool.pyc", "cp39/tears.pyc", "packs/../out", "skills/C:\\data", link]:
             release, data = fixture("1.0.0", path)
             self.archive.write_bytes(data)
             with self.assertRaisesRegex(ValueError, "bundle path"):
@@ -152,7 +157,7 @@ class TestUpdates(unittest.TestCase):
 
     def test_rollback_rejects_modified_kit(self):
         first, second = self.upgrade()
-        (first / "sweat").write_bytes(b"changed")
+        (first / "tears").write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "changed"):
             up.update(second, "0.10.0", rollback=True)
         self.assertEqual(self.current(), second)
@@ -180,6 +185,8 @@ class TestUpdates(unittest.TestCase):
     def test_rejects_invalid_manifest_fields(self):
         for bad in [
             {"schema": "future"},
+            {"schema": "sweat.release.v1"},
+            {"archive": "sweat-" + self.v1["sha256"][:16] + ".zip"},
             {"size": True},
             {"size": up.MAX_BYTES + 1},
             {"size": 0},

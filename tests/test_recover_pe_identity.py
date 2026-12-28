@@ -5,8 +5,8 @@ import struct
 import unittest
 import zipfile
 
-from sweatkit.recover_file import Window
-from sweatkit.recover_pe import describe
+from tearskit.recover_file import Window
+from tearskit.recover_pe import describe
 
 if __package__:
     from . import test_recover_pe as pe

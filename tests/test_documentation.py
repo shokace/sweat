@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sweatkit import VERSION, distribution as dist, mcp_stdio, pair_cli, pair_mcp
+from tearskit import VERSION, distribution as dist, mcp_stdio, pair_cli, pair_mcp
 
 
 def read(name):
@@ -50,11 +50,11 @@ class Documentation(unittest.TestCase):
                             self.assertIn(anchor, slugs)
 
     def test_release_references(self):
-        self.assertIn("sweat " + VERSION + " (SWT6 executable + map)", read("README.md"))
+        self.assertIn("tears " + VERSION + " (SWT6 executable + map)", read("README.md"))
         self.assertIn("install-" + VERSION + ".py", read("RELEASE.md"))
         for name in dist.DOCS:
             if name.endswith(".md"):
-                for tag in re.findall(r"github\.com/shokace/sweat/blob/v([^/]+)/", read(name)):
+                for tag in re.findall(r"github\.com/shokace/tears/blob/v([^/]+)/", read(name)):
                     self.assertEqual(tag, VERSION, name)
 
     def test_command_examples(self):
@@ -64,9 +64,9 @@ class Documentation(unittest.TestCase):
             if not name.endswith(".md"):
                 continue
             body = read(name)
-            commands = re.findall(r"`sweat ([a-z][^`\n]*)`", body)
+            commands = re.findall(r"`tears ([a-z][^`\n]*)`", body)
             for block in re.findall(r"```sh\n(.*?)\n```", body, re.S):
-                commands.extend(re.findall(r"(?:^| )sweat ([a-z].*)", block, re.M))
+                commands.extend(re.findall(r"(?:^| )tears ([a-z].*)", block, re.M))
             for command in commands:
                 with self.subTest(guide=name, command=command):
                     args = ["1" if x == "N" else x for x in shlex.split(command)]
@@ -85,7 +85,7 @@ class Documentation(unittest.TestCase):
                 self.assertTrue(preview["result"]["patch_copy"])
                 args["ops"][0].append(preview["binary_sha256"])
                 saved = api.call("execute", dict(args, commit=preview["preview"]))
-                for doc in ("MCP.md", "skills/sweat/references/pair_mcp.md"):
+                for doc in ("MCP.md", "skills/tears/references/pair_mcp.md"):
                     request, = re.findall(r'`(\{"file":"Edited\.swt","ops":\[\["patch_copy",.*?\})`', read(doc))
                     request = json.loads(request.replace("SOURCE_ARTIFACT", saved["artifact"]))
                     reply = api.call("execute", request)
@@ -120,7 +120,7 @@ class Documentation(unittest.TestCase):
         search = wire["params"]
         version = search["_meta"][mcp_stdio.PREFIX + "protocolVersion"]
         self.assertEqual(version, mcp_stdio.MODERN)
-        skill = "skills/sweat/references/pair_mcp.md"
+        skill = "skills/tears/references/pair_mcp.md"
         new, lookup, patch, address = examples(skill)
         first, second = re.findall(r'`(\{"file":"Count.swt","draft":.*?\})`', read(skill))
         for guide, requests in (

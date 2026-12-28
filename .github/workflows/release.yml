@@ -1,4 +1,4 @@
-name: Publish verified Sweat downloads
+name: Publish verified Tears downloads
 
 "on":
   release:
@@ -9,12 +9,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: sweat-publish
+  group: tears-publish
   cancel-in-progress: false
 
 jobs:
   package:
-    if: github.repository == 'shokace/sweat' && github.ref_type == 'tag'
+    if: github.repository == 'shokace/tears' && github.ref_type == 'tag'
     permissions:
       actions: read
       contents: write
@@ -84,7 +84,7 @@ jobs:
     steps:
       - name: Request a fresh website build
         env:
-          RELEASE_HOOK: ${{ secrets.SWEAT_SITE_RELEASE_HOOK }}
+          RELEASE_HOOK: ${{ secrets.TEARS_SITE_RELEASE_HOOK }}
         run: |
           python3 -IB - <<'PY'
           import os, re, urllib.request
@@ -107,7 +107,7 @@ jobs:
     # Running on main repeats only the read-only checks. Publication requires a tag.
     needs: publish
     if: >-
-      ${{ !cancelled() && github.repository == 'shokace/sweat' &&
+      ${{ !cancelled() && github.repository == 'shokace/tears' &&
       (needs.publish.result == 'success' ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
     permissions:
@@ -131,9 +131,9 @@ jobs:
               raise SystemExit("The release tag and recorded version disagree")
           pins = ledger[version]
           def fetch(path):
-              url = 'https://sweat-lang.org/' + path
+              url = 'https://tears-lang.org/' + path
               request = urllib.request.Request(url, headers={
-                  'User-Agent': 'Sweat-release-verification', 'Cache-Control': 'no-cache',
+                  'User-Agent': 'Tears-release-verification', 'Cache-Control': 'no-cache',
               })
               with urllib.request.urlopen(request, timeout=15) as reply:
                   if reply.geturl() != url or reply.status != 200:
@@ -142,9 +142,9 @@ jobs:
           for attempt in range(40):
               try:
                   doc = json.loads(fetch('downloads/latest.json'))
-                  if doc['version'] == version and doc['sha256'] == pins['archive']:
+                  if doc['schema'] == 'tears.release.v1' and doc['version'] == version and doc['sha256'] == pins['archive']:
                       digest = doc['sha256']
-                      if doc['archive'] != 'sweat-' + digest[:16] + '.zip':
+                      if doc['archive'] != 'tears-' + digest[:16] + '.zip':
                           raise ValueError()
                       kit = fetch('downloads/' + doc['archive'])
                       if len(kit) != doc['size'] or hashlib.sha256(kit).hexdigest() != digest:

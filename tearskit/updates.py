@@ -1,4 +1,4 @@
-"""Install the public Sweat kit or explicitly check, apply or roll back an update.
+"""Install the public Tears kit or explicitly check, apply or roll back an update.
 
 The release builder inserts a single pinned manifest to make install.py. Keep
 this module standalone so a first installation only needs CPython and curl.
@@ -20,26 +20,26 @@ import zipfile
 from pathlib import Path
 
 BOOT = None
-BASE = "https://sweat-lang.org/downloads/"
-SCHEMA = "sweat.release.v1"
+BASE = "https://tears-lang.org/downloads/"
+SCHEMA = "tears.release.v1"
 MAX_BYTES = 64 << 20
-MARKER = "Sweat managed launcher"
+MARKER = "Tears managed launcher"
 WINDOWS = os.name == "nt"
 ABI = f"cp{sys.version_info.major}{sys.version_info.minor}"
-ENTRY = b"""# Sweat managed launcher, v2. The installer atomically switches current.json.
+ENTRY = b"""# Tears managed launcher, v2. The installer atomically switches current.json.
 import json, re, runpy, sys
 from pathlib import Path
 root = Path(__file__).resolve().parent
 active = json.loads((root / "current.json").read_bytes())["current"]
 name = active["folder"]
 if not re.fullmatch(r"kit-[a-zA-Z0-9_-]+", name):
-    raise SystemExit("Invalid Sweat install location")
+    raise SystemExit("Invalid Tears install location")
 if active["abi"] != "cp%d%d" % sys.version_info[:2]:
-    raise SystemExit("Python has changed. Run the current Sweat installer again.")
+    raise SystemExit("Python has changed. Run the current Tears installer again.")
 kit = root / name
 sys.path.insert(0, str(kit))
 sys.dont_write_bytecode = True
-runpy.run_path(str(kit / "sweat"), run_name="__main__")
+runpy.run_path(str(kit / "tears"), run_name="__main__")
 """
 
 
@@ -70,7 +70,7 @@ def manifest(value):
         isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest),
         "Invalid release digest",
     )
-    require(value["archive"] == "sweat-" + digest[:16] + ".zip", "Invalid archive name")
+    require(value["archive"] == "tears-" + digest[:16] + ".zip", "Invalid archive name")
     require(
         type(value["size"]) is int and 0 < value["size"] <= MAX_BYTES,
         "Invalid release size",
@@ -82,7 +82,7 @@ def fetch(name, limit):
     # No redirects or user curl settings. Both paths are local constants or
     # derived from a checked digest, never arbitrary URLs supplied by a project.
     require(
-        name == "latest.json" or re.fullmatch(r"sweat-[a-f0-9]{16}\.zip", name),
+        name == "latest.json" or re.fullmatch(r"tears-[a-f0-9]{16}\.zip", name),
         "Invalid download",
     )
     cmd = [
@@ -129,7 +129,7 @@ def atomic(path, data, mode=0o600):
 
 
 def launcher(prefix):
-    return prefix / "bin" / ("sweat.cmd" if WINDOWS else "sweat")
+    return prefix / "bin" / ("tears.cmd" if WINDOWS else "tears")
 
 
 def launch_text(root):
@@ -208,9 +208,9 @@ def unpack(data, folder):
             for item in archive.infolist():
                 name = item.filename
                 require(
-                    name in ("sweat", "LICENSE", "NOTICE", "packs/hosts-v1.zip", "packs/probes-v1.zip")
-                    or re.fullmatch(r"sweatkit/[a-z_]+\.py", name)
-                    or name.startswith("skills/sweat/"), "Invalid bundle path"
+                    name in ("tears", "LICENSE", "NOTICE", "packs/hosts-v1.zip", "packs/probes-v1.zip")
+                    or re.fullmatch(r"tearskit/[a-z_]+\.py", name)
+                    or name.startswith("skills/tears/"), "Invalid bundle path"
                 )
                 require(
                     all(re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", s) for s in name.split("/"))
@@ -226,20 +226,20 @@ def unpack(data, folder):
                     out.write(archive.read(item))
     except zipfile.BadZipFile as err:
         raise ValueError("Invalid archive") from err
-    for name in ("sweat", "LICENSE", "NOTICE", "skills/sweat/SKILL.md"):
+    for name in ("tears", "LICENSE", "NOTICE", "skills/tears/SKILL.md"):
         require((folder / name).is_file(), "Missing " + name)
 
 
 def test(folder, expected):
-    cmd = [sys.executable, "-EB", "-s", str(folder / "sweat")]
+    cmd = [sys.executable, "-EB", "-s", str(folder / "tears")]
     with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
-        env = dict(os.environ, SWEAT_HISTORY="off", SWEAT_HISTORY_DIR=tmp, SWEAT_CACHE=tmp)
+        env = dict(os.environ, TEARS_HISTORY="off", TEARS_HISTORY_DIR=tmp, TEARS_CACHE=tmp)
 
         def run(*args, data=None):
             return sp.check_output(args, cwd=tmp, input=data, timeout=30, env=env)
 
         require(
-            run(*cmd, "--version").split()[:2] == [b"sweat", expected.encode()],
+            run(*cmd, "--version").split()[:2] == [b"tears", expected.encode()],
             "Wrong kit version",
         )
         run(*cmd, "targets")
@@ -255,7 +255,7 @@ def describe(root, current, action):
         "version": current["release"]["version"],
         "sha256": current["release"]["sha256"],
         "launcher": str(launcher(root.parent.parent)),
-        "skill": str(root / current["folder"] / "skills/sweat/SKILL.md"),
+        "skill": str(root / current["folder"] / "skills/tears/SKILL.md"),
         "restart": "Restart your MCP connection. Refresh any separately copied agent skill.",
     }
 
@@ -273,7 +273,7 @@ def switch(root, expected, current, previous):
 
 def install(prefix, release, archive=None, expected=None):
     release = manifest(release)
-    root = prefix / "share" / "sweat"
+    root = prefix / "share" / "tears"
     exe = launcher(prefix)
     entry = root / "launch.py"
     prior = read(exe)
@@ -290,7 +290,7 @@ def install(prefix, release, archive=None, expected=None):
         root.resolve() == root and exe.parent.resolve() == exe.parent,
         "Use a direct installation path",
     )
-    require(read(entry) in (None, ENTRY), "Another version already occupies this prefix. Use a fresh --prefix for this Sweat kit.")
+    require(read(entry) in (None, ENTRY), "Another version already occupies this prefix. Use a fresh --prefix for this Tears kit.")
     before = state(root)
     require(before is not None or prior is None, "A different installation occupies this prefix. Use a new --prefix.")
     require(expected is None or expected == before, "Installation changed. Check again.")
@@ -365,7 +365,7 @@ def install(prefix, release, archive=None, expected=None):
 
 def stable_entry(path):
     entry = Path(path)
-    if entry.name == "sweat" and entry.parent.name.startswith("kit-"):
+    if entry.name == "tears" and entry.parent.name.startswith("kit-"):
         boot = entry.parent.parent / "launch.py"
         if read(boot) == ENTRY:
             return str(boot)
@@ -373,11 +373,11 @@ def stable_entry(path):
 
 
 def update(home, installed, check=False, rollback=False, expect=None):
-    managed = (home / "sweat").is_file() and home.name.startswith("kit-") and read(home.parent / "launch.py") == ENTRY
+    managed = (home / "tears").is_file() and home.name.startswith("kit-") and read(home.parent / "launch.py") == ENTRY
     if not managed:
         require(
             check,
-            "Source installations are maintained from their checkout. See https://sweat-lang.org/install/",
+            "Source installations are maintained from their checkout. See https://tears-lang.org/install/",
         )
     root = home.parent
     before = state(root) if managed else None
@@ -435,7 +435,7 @@ def update(home, installed, check=False, rollback=False, expect=None):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Install the Sweat CLI, native hosts and agent skill."
+        description="Install the Tears CLI, native hosts and agent skill."
     )
     parser.add_argument("--prefix", type=Path, default=Path.home() / ".local")
     parser.add_argument("--archive", type=Path, help="Local copy of the exact release archive")
@@ -446,19 +446,19 @@ def main():
     )
     require(
         BOOT is not None,
-        "Use the published installer at https://sweat-lang.org/install.py",
+        "Use the published installer at https://tears-lang.org/install.py",
     )
     prefix = args.prefix.expanduser().resolve()
     result = install(prefix, BOOT, args.archive)
-    print("Installed Sweat", result["version"], "at", result["launcher"])
+    print("Installed Tears", result["version"], "at", result["launcher"])
     print("Agent skill:", result["skill"])
     if WINDOWS:
         print("Add", prefix / "bin", "to PATH in your user environment.")
     else:
         print("For this shell run: export PATH=" + shlex.quote(str(prefix / "bin")) + ':"$PATH"')
-    print("Check the installation with sweat hardware and sweat update --check.")
+    print("Check the installation with tears hardware and tears update --check.")
     print(
-        "In your project folder, print a preview configuration with sweat mcp --direct --root . --config"
+        "In your project folder, print a preview configuration with tears mcp --direct --root . --config"
     )
 
 

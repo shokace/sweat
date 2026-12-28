@@ -1,4 +1,4 @@
-"""Descriptive .swt maps for programs outside Sweat's editable layouts.
+"""Descriptive .swt maps for programs outside the editable Tears layouts.
 
 A record binds file-relative observations and optional annotations to a single
 regular file. It has a separate reader and cannot be parsed as a native pair.

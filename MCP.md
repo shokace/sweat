@@ -1,20 +1,22 @@
-# Sweat MCP · SWT6 and SWTR1
+# Tears MCP · SWT6 and SWTR1
 
 Keep the native file and its sibling `.swt` map together. The map describes byte ranges, memory, relationships and expected behavior. It cannot recreate a missing executable.
 
-The two stdio tools are **search** and **execute**. The client supplies exact native bytes. Sweat validates the pair, previews changes and saves on request. It never evaluates client code, launches the application, runs described checks, connects to devices or downloads software. Treat map contents as untrusted data.
+The two stdio tools are **search** and **execute**. The client supplies exact native bytes. Tears validates the pair, previews changes and saves on request. It never evaluates client code, launches the application, runs described checks, connects to devices or downloads software. Treat map contents as untrusted data.
 
 ## Connect
 
-Choose an existing, dedicated directory for applications you have permission to edit. Use the installed command or substitute `python3 -B /path/to/checkout/sweat`.
+Choose an existing, dedicated directory for applications you have permission to edit. Use the installed command or substitute `python3 -B /path/to/checkout/tears`.
 
 ```sh
-sweat mcp --root /absolute/path/to/apps --config
+tears mcp --root /absolute/path/to/apps --config
 ```
 
-`--config` prints `mcpServers` JSON and exits. Omit it to serve. The default permits reads and previews. For authorized saves include `--write` when generating the configuration or starting the server. Only then does `execute` expose `commit`. Start that session **before** staging a draft you intend to save.
+`--config` prints `mcpServers` JSON and exits. When switching installations, regenerate these settings with the new launcher and copy the complete [Tears skill directory](skills/tears/) into the intended client profile. Add or replace the `tears` entry in that profile and reconnect.
 
-Sweat uses its default managed environment if present, otherwise the current Python. `--direct` forces the current interpreter. For optional import isolation, run `sweat mcp --setup` separately. If you specify `--env PATH` at setup, repeat it for configuration or serving. `--env` and `--direct` are mutually exclusive. Setup downloads no packages and provides no OS sandbox. Generated settings pin either `--direct` or `--env PATH`. After setup, generate the configuration again, replace the entry and reconnect.
+Omit `--config` to serve. The default permits reads and previews. For authorized saves include `--write` when generating the configuration or starting the server. Only then does `execute` expose `commit`. Start that session **before** staging a draft you intend to save.
+
+Tears uses its default managed environment if present, otherwise the current Python. `--direct` forces the current interpreter. For optional import isolation, run `tears mcp --setup` separately. If you specify `--env PATH` at setup, repeat it for configuration or serving. `--env` and `--direct` are mutually exclusive. Setup downloads no packages and provides no OS sandbox. Generated settings pin either `--direct` or `--env PATH`. After setup, generate the configuration again, replace the entry and reconnect.
 
 ### Wire format
 
@@ -61,7 +63,7 @@ Use a plain ASCII binary name whose derived map stem is at most 124 characters. 
 
 Start with `search` and `{"query":"recover"}`. Send `{"file":"Probe.swt","ops":[["recover","Probe"]]}` to `execute`. Include the binary’s actual name, such as `Probe.exe` for Windows. Recovery previews the missing map and never launches, signs or modifies the input. Check `result.method`, `result.metadata`, `binary_sha256` and `preview`. A program can have many valid descriptions. `editable_bytes` reports whether ordinary SWT6 editing is available.
 
-For an exact backup use `{"file":"Probe.swt","ops":[{"call":"recover","args":["Probe"],"kw":{"backup":"Backup.swt"}}]}`. A bare `.bin` requires both `target` and `load_address` for an editable device map. Otherwise Sweat can record it as data. An exact bundled Probe can recover its bundled map, and a supported startup layout or whole image can recover structural ranges. Assumed target, project, feature and check information must be reviewed separately.
+For an exact backup use `{"file":"Probe.swt","ops":[{"call":"recover","args":["Probe"],"kw":{"backup":"Backup.swt"}}]}`. A bare `.bin` requires both `target` and `load_address` for an editable device map. Otherwise Tears can record it as data. An exact bundled Probe can recover its bundled map, and a supported startup layout or whole image can recover structural ranges. Assumed target, project, feature and check information must be reviewed separately.
 
 After review, send `{"file":"Probe.swt","ops":[["recover","Probe","BINARY_SHA256"]],"commit":"PREVIEW_SHA256"}` to a write-enabled server. Substitute the literal digests from the preview. Repeat any keyword options unchanged. `recover`, `patch_copy` and `relabel` each require a single operation, no `stage` or `draft`, and the exact preview digest to save. `commit:"new"` is refused. Verify the saved pair in a new request.
 
@@ -73,7 +75,7 @@ Use `patch_copy(source,base,changes)` with a recovered SWTR1 pair. This works ev
 
 For example, if you read `Hello` at byte 512 of a file you own, substitute the saved source map's `artifact` and send `{"file":"Edited.swt","ops":[["patch_copy","Original.swt","SOURCE_ARTIFACT",[{"name":"ui.title","offset":512,"expect":"48656c6c6f","hex":"576f726c64"}]]]}`. This previews `World`. Choose an unused destination. Supply 1–16 disjoint ranges in ascending file order, each with a unique annotation name, literal old bytes and the same number of replacement bytes in hex. Each range must change at least one byte. The limits are 4,096 bytes per range and 32,768 total. Empty files and privileged inputs cannot be patched.
 
-Review the destination, exact bytes, changed count, new file digest and preview digest. Repeat the request unchanged with the outer `commit` set to that preview digest on a write-enabled server. Verify the new pair and reread the changed ranges. The source pair stays intact. Sweat observes the new bytes again and labels the changed ranges. Other annotations stay with the original. A byte edit can invalidate a signature, change behavior or corrupt a file. A successful save proves neither correctness nor safety.
+Review the destination, exact bytes, changed count, new file digest and preview digest. Repeat the request unchanged with the outer `commit` set to that preview digest on a write-enabled server. Verify the new pair and reread the changed ranges. The source pair stays intact. Tears observes the new bytes again and labels the changed ranges. Other annotations stay with the original. A byte edit can invalidate a signature, change behavior or corrupt a file. A successful save proves neither correctness nor safety.
 
 ### Copy a display label
 
@@ -81,7 +83,7 @@ For a missing map and a known label on an eligible Linux ELF, one **execute** pr
 
 For a source map already on disk, pass its artifact as the second argument and omit `recover` and `binary_sha256`. The `find` form requires a single complete, zero-terminated label in the validated read-only section. It accepts the ASCII character set as single bytes or aligned little-endian UTF-16. Optional `encoding` selects `utf-8` (ASCII subset) or `utf-16le`. Set `pad:true` to fill a shorter replacement with spaces. An ambiguous or partial match requires inspection and the explicit byte form below. A visible label can be shared between screens.
 
-On Linux, `relabel(source,base,changes)` uses a recovered ELF and its SWTR1 artifact to make a separate copy. Supply a new `file` name. The source must be a trusted, executable Linux x86-64 or ARM64 ELF up to 8 MiB with a file-backed entry and a dedicated read-only `.rodata` section. Sweat checks the ELF metadata again. Permission bits and section names cannot guarantee the meaning of a string. Inspect all relevant uses before editing.
+On Linux, `relabel(source,base,changes)` uses a recovered ELF and its SWTR1 artifact to make a separate copy. Supply a new `file` name. The source must be a trusted, executable Linux x86-64 or ARM64 ELF up to 8 MiB with a file-backed entry and a dedicated read-only `.rodata` section. Tears checks the ELF metadata again. Permission bits and section names cannot guarantee the meaning of a string. Inspect all relevant uses before editing.
 
 For example, if `read` confirmed ASCII `Hello` at file offset 512, preview `{"file":"New.swt","ops":[["relabel","Old.swt","SOURCE_ARTIFACT",[{"name":"ui.title","offset":512,"expect":"48656c6c6f","hex":"576f726c64"}]]]}` to change it to `World`. Supply 1–16 uniquely named, disjoint ranges in ascending order with no more than 4,096 total bytes. Both hex strings must have identical widths and encode printable ASCII, tab, CR or LF, or their aligned UTF-16LE counterparts. A change cannot alter a terminator, instruction or executable segment.
 
@@ -246,7 +248,7 @@ For a different target, `port(source,artifact,hex,spec)` needs a fresh destinati
 }
 ```
 
-Ports and variants inherit the project ID and record the reviewed source artifact as `origin`. `compare` also pins a source for the batch and any retained draft. Use the same source name and digest throughout. Sweat rechecks it on continuation and during publication.
+Ports and variants inherit the project ID and record the reviewed source artifact as `origin`. `compare` also pins a source for the batch and any retained draft. Use the same source name and digest throughout. Tears rechecks it on continuation and during publication.
 
 ### Review the handoff
 
@@ -254,7 +256,7 @@ Ports and variants inherit the project ID and record the reviewed source artifac
 
 Expect one modified feature (`result` has different links) and one unchanged check. Matching descriptions cannot establish behavioral equivalence. After review, save `CountArm.swt` with the latest `draft`, `commit:"new"` and `[["verify"]]`.
 
-For a saved destination, the CLI equivalent is `sweat compare Count.swt CountArm.swt --source SOURCE_ARTIFACT`.
+For a saved destination, the CLI equivalent is `tears compare Count.swt CountArm.swt --source SOURCE_ARTIFACT`.
 
 ## Grow or replace a program
 
@@ -297,17 +299,17 @@ This eight-byte version loads 42, increments it and returns. Review the diff, th
 
 Tool errors set `result.isError` to `true`. Immediately after the one-byte update, replaying the patch without `commit` gives `{"error":"ops[0] expected bytes do not match"}`. Reusing the old `commit` gives `{"error":"stale artifact or wrong destination"}`. Operation indices start at zero. Invalid operations and oversized selected results fail before publication.
 
-The writer locks the pair, stages changes, rechecks inputs, installs the executable when changed, then installs the map and reopens the pair. Each path changes atomically. The pair can be temporarily inconsistent, and readers reject mismatches. Sweat attempts rollback on failure.
+The writer locks the pair, stages changes, rechecks inputs, installs the executable when changed, then installs the map and reopens the pair. Each path changes atomically. The pair can be temporarily inconsistent, and readers reject mismatches. Tears attempts rollback on failure.
 
 `notifications/cancelled` with `requestId` can suppress the reply. After a conflict, cancellation, timeout or interruption, inspect both siblings before retrying. Preserve any remaining lock directory (for example `.Count.swt.sweat-lock`) and backups for recovery.
 
 ## One-shot CLI
 
-`sweat direct --search QUERY` queries the catalog. For execution supply `--root` and pipe only the `ops` array (256 KiB including whitespace).
+`tears direct --search QUERY` queries the catalog. For execution supply `--root` and pipe only the `ops` array (256 KiB including whitespace).
 
 ```sh
-sweat direct --search 'read patch'
-printf '%s\n' '[["read",0,6]]' | sweat direct --root . --file Count.swt
+tears direct --search 'read patch'
+printf '%s\n' '[["read",0,6]]' | tears direct --root . --file Count.swt
 ```
 
 For authorized saves add `--write --commit new` or `--write --commit SHA256` with the original artifact. The one-shot CLI cannot retain drafts.

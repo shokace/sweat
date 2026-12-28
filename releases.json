@@ -51,5 +51,14 @@
     ],
     "installer": "d46abab4f907947446ddc3e13bf4db459a897c7e28e1961f77609c909352c9c9",
     "archive": "02a9abc0676f75b5ae86e64948b1d6f5c910e687bffac6a2d123f37fcb4acf37"
+  },
+  "0.9.2": {
+    "title": "Sweat is now Tears",
+    "changes": [
+      "The editor, CLI and MCP server are now called Tears. Existing .swt maps and binaries work unchanged.",
+      "Install Tears alongside Sweat, verify the tears launcher and reconnect your AI using the new MCP configuration and skill."
+    ],
+    "installer": "7b5fd1ab59ec1296d30c40ad58a45598b0c486a0240b3093e943122924e8260f",
+    "archive": "a006a32f6252c34b13c39a467253facd04cc1a7839c504ea62dfee7400357a5d"
   }
 }

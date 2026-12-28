@@ -17,9 +17,9 @@ static int window_loop(U64 max_frames) {
                                       backing:NSBackingStoreBuffered
                                         defer:NO];
 #ifdef SWT_NATIVE_CANVAS
-    w.title = [NSString stringWithUTF8String:canvas_title] ?: @"Sweat";
+    w.title = [NSString stringWithUTF8String:canvas_title] ?: @"Tears";
 #else
-    w.title = @"Sweat";
+    w.title = @"Tears";
 #endif
     w.releasedWhenClosed = NO;
     NSView *v = [[NSView alloc] initWithFrame:r];

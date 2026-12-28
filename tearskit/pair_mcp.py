@@ -955,7 +955,7 @@ def tools(write):
     }
     discover = tool(
         "search",
-        "Find Sweat operations and guides. Use binary to identify a file, add text for exact matches without a map. "
+        "Find Tears operations and guides. Use binary to identify a file, add text for exact matches without a map. "
         "With file, use query, CPU offset or preferred address.",
         {
             "query": {"type": "string", "maxLength": 256},

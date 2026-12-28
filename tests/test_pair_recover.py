@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sweatkit import pair, pair_cli, pair_host, pair_io, pair_mcp, pair_recover
+from tearskit import pair, pair_cli, pair_host, pair_io, pair_mcp, pair_recover
 
 ROOT = Path(__file__).resolve().parents[1]
 BAD = "0" * 64
@@ -96,6 +96,38 @@ class Recovery(unittest.TestCase):
         backup = self.save("Probe", "Probe.swt", backup="Backup.swt")
         self.assertEqual(backup["artifact"], changed.artifact)
         self.assertEqual(backup["result"]["method"], "backup")
+
+    def test_host_and_recovery_identity_match_0_9_1(self):
+        # These digests were recorded with 0.9.1, before the name change.
+        raw = bytes.fromhex("b82a000000c3")
+        spec = dict(
+            target="linux-x86_64", kind="console", span=64, project="4c95" * 8,
+            ranges=[dict(name="main", kind="code", offset=0, size=len(raw))],
+        )
+        original = pair.create(raw, spec)
+        self.assertEqual(
+            original.artifact,
+            "64d4d9987c3fd83a27cff8f35ce177f63f5c4cbae1a64ed0578c7e9c96b5fb9e",
+        )
+        path = self.root / "console"
+        path.write_bytes(original.binary)
+        self.assertEqual(
+            self.cli("recover", path)["preview"],
+            "1ae9ed69558ebaff45a5937060b0c187442f2d6e295e825abb73b022ce4465cc",
+        )
+
+    def test_canvas_title_default_preserves_explicit_blank_and_old_maps(self):
+        raw = bytes.fromhex("b82a000000c3")
+        spec = dict(target="linux-x86_64", kind="canvas", width=4, height=3,
+                    span=64, project="4c95" * 8)
+        current = pair.create(raw, spec)
+        self.assertEqual(current.spec["title"], "Tears")
+        self.assertEqual(current, pair.create(raw, dict(spec, title="Tears")))
+        old = pair.create(raw, dict(spec, title=""))
+        self.assertEqual(pair.parse(old.binary, old.sidecar).spec["title"], "")
+        path = self.root / "canvas"
+        path.write_bytes(old.binary)
+        self.assertEqual(pair_recover.preview(path).mapped.spec["title"], "")
 
     def test_hosted_and_bare_recovery(self):
         for kind in ("console", "canvas", "bare"):
@@ -214,7 +246,7 @@ class Recovery(unittest.TestCase):
         path = self.root / "Sample"
         path.write_bytes(b"data")
         ops = [["recover", "Sample"]]
-        cmd = [sys.executable, "-EB", "-s", str(ROOT / "sweat")]
+        cmd = [sys.executable, "-EB", "-s", str(ROOT / "tears")]
         response = subprocess.check_output(
             [*cmd, "direct", "--root", str(self.root), "--file", "Sample.swt"],
             input=json.dumps(ops).encode(), timeout=15,

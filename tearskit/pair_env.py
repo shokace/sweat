@@ -14,9 +14,9 @@ from pathlib import Path
 
 WINDOWS = os.name == "nt"
 PYTHON = Path("Scripts/python.exe" if WINDOWS else "bin/python")
-MARK = ".sweat-mcp-v1"
-CHILD = "sweat_mcp_child"
-ENTRY = Path(__file__).resolve().parents[1] / "sweat"
+MARK = ".tears-mcp-v1"
+CHILD = "tears_mcp_child"
+ENTRY = Path(__file__).resolve().parents[1] / "tears"
 
 
 def _require(ok, message="Changed or unmanaged MCP environment. Choose a new --env path."):
@@ -27,7 +27,7 @@ def _require(ok, message="Changed or unmanaged MCP environment. Choose a new --e
 def _location(env):
     if env is None:
         version = f"{sys.version_info.major}.{sys.version_info.minor}"
-        env = Path.home() / ".local/share/sweat/mcp" / ("pairs-py" + version)
+        env = Path.home() / ".local/share/tears/mcp" / ("pairs-py" + version)
     path = Path(env).expanduser().absolute()
     _require(
         path.name
@@ -108,7 +108,7 @@ def _configuration():
 
 def _marker(root):
     location = os.fsencode(os.path.normcase(root))
-    return b"Sweat MCP v1 " + hashlib.sha256(location + _configuration()).hexdigest().encode()
+    return b"Tears MCP v1 " + hashlib.sha256(location + _configuration()).hexdigest().encode()
 
 
 def _originals():
